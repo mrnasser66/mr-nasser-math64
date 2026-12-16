@@ -1,0 +1,1625 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>منصة مستر ناصر محمد إبراهيم للرياضيات | المرحلة الثانوية</title>
+
+    <!-- PWA & Mobile App Capabilities (Self-Contained for Instant Testing) -->
+    <link rel="manifest" id="pwa-manifest-link" href="#">
+    <meta name="theme-color" content="#0f172a">
+    <link rel="apple-touch-icon" id="apple-icon-link" href="#">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="مستر ناصر">
+    <meta name="mobile-web-app-capable" content="yes">
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Google Fonts: Cairo & Amiri -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Cairo:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+    <style>
+        body {
+            font-family: 'Cairo', sans-serif;
+            background-color: #f1f5f9;
+            color: #0f172a;
+            font-size: 16px;
+            line-height: 1.7;
+        }
+        .math-font {
+            font-family: 'Amiri', serif !important;
+        }
+        .nav-pill.active {
+            background: linear-gradient(135deg, #1d4ed8, #1e40af);
+            color: #ffffff;
+            box-shadow: 0 6px 18px rgba(29, 78, 216, 0.35);
+        }
+        @keyframes watermark-float {
+            0% { top: 14%; right: 10%; }
+            33% { top: 68%; right: 62%; }
+            66% { top: 24%; right: 68%; }
+            100% { top: 14%; right: 10%; }
+        }
+        .video-watermark {
+            animation: watermark-float 18s infinite ease-in-out;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col bg-slate-100 text-slate-900">
+
+    <!-- ==================== TOP NAVIGATION HEADER ==================== -->
+    <header class="sticky top-0 z-50 bg-white border-b-2 border-slate-200 shadow-md">
+        <div class="max-w-7xl mx-auto px-4 py-3.5 flex flex-wrap items-center justify-between gap-4">
+            <!-- Brand Identity -->
+            <div onclick="switchView('home')" class="flex items-center gap-3.5 cursor-pointer">
+                <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-700 via-indigo-700 to-slate-900 text-white flex items-center justify-center font-bold text-3xl math-font shadow-lg">
+                    π
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-black text-slate-950 tracking-tight">
+                        مستر ناصر محمد إبراهيم - Mr. Nasser
+                    </h1>
+                    <p class="text-xs sm:text-sm text-slate-700 font-bold flex items-center gap-2.5 flex-wrap mt-0.5">
+                        <span class="text-blue-700">منصة التفوق في الرياضيات</span>
+                        <span>•</span>
+                        <span dir="ltr" class="text-emerald-700 font-extrabold"><i class="fa-brands fa-whatsapp"></i> 01018464688</span>
+                        <span class="hidden md:inline">•</span>
+                        <span dir="ltr" class="hidden md:inline text-slate-800 font-bold"><i class="fa-regular fa-envelope text-blue-700"></i> mrnasser66@gmail.com</span>
+                    </p>
+                </div>
+            </div>
+
+            <!-- Navigation Tabs -->
+            <nav class="flex items-center gap-2 flex-wrap">
+                <button onclick="switchView('home')" id="nav-home" class="nav-pill active px-4 py-2.5 rounded-xl text-sm font-extrabold transition flex items-center gap-2 border border-slate-300">
+                    <i class="fa-solid fa-house"></i>
+                    <span>المكتبة والمحاضرات</span>
+                </button>
+                <button onclick="switchView('redeem')" id="nav-redeem" class="nav-pill px-4 py-2.5 rounded-xl text-sm font-extrabold bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 transition flex items-center gap-2">
+                    <i class="fa-solid fa-key text-amber-600"></i>
+                    <span>تفعيل كود مدفوع</span>
+                </button>
+                <button onclick="openInstallAppGuide()" id="install-app-btn" class="px-4 py-2.5 rounded-xl text-sm font-extrabold bg-emerald-600 hover:bg-emerald-700 text-white transition flex items-center gap-2 shadow">
+                    <i class="fa-solid fa-mobile-screen-button"></i>
+                    <span>تثبيت على الهاتف</span>
+                </button>
+                <button onclick="forceAppHardRefresh()" title="تحديث المنصة لأحدث إصدار ومسح الكاش القديم" class="px-3.5 py-2.5 rounded-xl text-sm font-extrabold bg-blue-50 hover:bg-blue-100 text-blue-900 border border-blue-300 transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-arrows-rotate"></i>
+                    <span class="hidden sm:inline">تحديث الإصدار</span>
+                </button>
+                <button onclick="openTeacherLogin()" id="nav-admin" class="nav-pill px-4 py-2.5 rounded-xl text-sm font-extrabold bg-slate-900 text-white hover:bg-slate-800 transition flex items-center gap-2 shadow">
+                    <i class="fa-solid fa-chalkboard-user text-amber-400"></i>
+                    <span>لوحة المعلم</span>
+                </button>
+            </nav>
+        </div>
+    </header>
+
+    <!-- ==================== MAIN CONTENT CONTAINER ==================== -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 py-7">
+
+        <!-- ==================== VIEW 1: STUDENT HOME & COURSES ==================== -->
+        <div id="view-home" class="space-y-8">
+            <section class="rounded-3xl bg-slate-950 text-white p-6 sm:p-10 shadow-2xl border border-slate-800">
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+                    <div class="lg:col-span-7 space-y-5">
+                        <span class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-blue-600/30 border border-blue-400/50 text-blue-200 text-sm font-extrabold">
+                            <i class="fa-solid fa-graduation-cap text-amber-400"></i> منصة الرياضيات المتكاملة للمرحلة الثانوية
+                        </span>
+                        <h2 class="text-3xl sm:text-4xl lg:text-5xl font-black leading-snug text-white">
+                            افهم الرياضيات ببساطة وتفوّق مع
+                            <span class="text-amber-400 block mt-1">مستر ناصر محمد إبراهيم</span>
+                        </h2>
+                        <p class="text-base sm:text-lg text-slate-200 leading-relaxed font-medium">
+                            شروحات فيديو عالية الدقة، ملازم <strong class="text-white">PDF</strong> منظمة للطباعة، واختبارات إلكترونية تفاعلية بالتصحيح الفوري لجميع صفوف المرحلة الثانوية بنظام الأكواد المدفوعة.
+                        </p>
+
+                        <div class="flex flex-wrap gap-3.5 pt-2">
+                            <button onclick="switchView('redeem')" class="px-6 py-3.5 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-base shadow-lg transition flex items-center gap-2">
+                                <i class="fa-solid fa-ticket"></i> لديّ كود تفعيل محاضرة
+                            </button>
+                            <a href="https://wa.me/201018464688?text=السلام%20عليكم%20مستر%20ناصر،%20أريد%20حجز%20كود%20اشتراك%20في%20المنصة" target="_blank" rel="noopener"
+                               class="px-6 py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-base shadow-lg transition flex items-center gap-2">
+                                <i class="fa-brands fa-whatsapp text-xl"></i> احجز كودك عبر واتساب
+                            </a>
+                        </div>
+
+                        <div class="pt-2 max-w-md">
+                            <label class="block text-sm text-slate-200 font-bold mb-1.5">اكتب اسمك ثلاثياً ليظهر على شهادتك وملفك:</label>
+                            <input type="text" id="student-name-input" onchange="saveStudentName(this.value)" placeholder="مثال: أحمد محمود علي"
+                                class="w-full px-4 py-3 rounded-xl bg-slate-900 border-2 border-slate-700 text-white text-base font-bold placeholder-slate-400 focus:outline-none focus:border-amber-400">
+                        </div>
+                    </div>
+
+                    <!-- Teacher Card & Payment Info -->
+                    <div class="lg:col-span-5">
+                        <div class="bg-slate-900 border-2 border-slate-700 rounded-3xl overflow-hidden shadow-2xl">
+                            <div class="relative w-full aspect-square max-h-[320px] bg-slate-950 overflow-hidden">
+                                <img id="hero-teacher-cover" src="الرياضيات MR.NASSER .jpg"
+                                    onerror="this.onerror=null; this.src='https://placehold.co/800x800/0f172a/fbbf24?text=MR.NASSER+%D8%A7%D9%84%D8%B1%D9%8A%D8%A7%D8%B6%D9%8A%D8%A7%D8%AA';"
+                                    alt="مستر ناصر محمد إبراهيم - الرياضيات MR.NASSER"
+                                    class="w-full h-full object-cover object-top">
+                                <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950 via-slate-950/90 to-transparent p-4 pt-12 flex items-end justify-between flex-wrap gap-2">
+                                    <div>
+                                        <h3 class="text-xl font-black text-white">أ / ناصر محمد إبراهيم</h3>
+                                        <p class="text-sm text-amber-400 font-extrabold">كبير معلمي الرياضيات</p>
+                                    </div>
+                                    <a href="mailto:mrnasser66@gmail.com" dir="ltr" class="px-3 py-1 rounded-lg bg-slate-800 border border-slate-600 text-xs text-blue-200 hover:text-white font-mono font-bold">
+                                        mrnasser66@gmail.com
+                                    </a>
+                                </div>
+                            </div>
+
+                            <div class="p-5 space-y-4">
+                                <div class="grid grid-cols-3 gap-3 text-center">
+                                    <div class="p-3 rounded-2xl bg-slate-800 border border-slate-700">
+                                        <div id="stat-courses-count" class="text-2xl font-black text-blue-400">0</div>
+                                        <div class="text-xs text-slate-200 font-bold mt-0.5">محاضرة</div>
+                                    </div>
+                                    <div class="p-3 rounded-2xl bg-slate-800 border border-slate-700">
+                                        <div id="stat-exams-count" class="text-2xl font-black text-emerald-400">0</div>
+                                        <div class="text-xs text-slate-200 font-bold mt-0.5">اختبار إلكتروني</div>
+                                    </div>
+                                    <div class="p-3 rounded-2xl bg-slate-800 border border-slate-700">
+                                        <div id="stat-unlocked-count" class="text-2xl font-black text-amber-400">0</div>
+                                        <div class="text-xs text-slate-200 font-bold mt-0.5">مفعّلة لك</div>
+                                    </div>
+                                </div>
+
+                                <div class="p-4 rounded-2xl bg-slate-800 border border-blue-400/40 space-y-2.5">
+                                    <div class="text-sm font-black text-amber-300 flex items-center gap-2">
+                                        <i class="fa-solid fa-wallet"></i> التحويل الإلكتروني لشراء الأكواد:
+                                    </div>
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                        <div class="flex items-center justify-between bg-slate-950 px-3 py-2.5 rounded-xl border border-purple-400/50">
+                                            <div>
+                                                <div class="text-xs text-purple-300 font-extrabold">إنستا باي InstaPay</div>
+                                                <div class="font-mono font-black text-white text-base" dir="ltr">01018464688</div>
+                                            </div>
+                                            <button onclick="copyCodeText('01018464688')" class="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-extrabold">نسخ</button>
+                                        </div>
+                                        <div class="flex items-center justify-between bg-slate-950 px-3 py-2.5 rounded-xl border border-red-400/50">
+                                            <div>
+                                                <div class="text-xs text-red-300 font-extrabold">فودافون كاش</div>
+                                                <div class="font-mono font-black text-white text-base" dir="ltr">01098834244</div>
+                                            </div>
+                                            <button onclick="copyCodeText('01098834244')" class="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-extrabold">نسخ</button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Grade Filter Bar -->
+            <section class="flex flex-wrap items-center justify-between gap-4 bg-white p-4 rounded-2xl border-2 border-slate-200 shadow-sm">
+                <div class="flex items-center gap-2 flex-wrap">
+                    <button onclick="filterGrade('all')" class="grade-filter-btn active px-4 py-2 rounded-xl text-sm font-extrabold bg-blue-700 text-white">جميع الصفوف</button>
+                    <button onclick="filterGrade('الصف الثالث الثانوي')" class="grade-filter-btn px-4 py-2 rounded-xl text-sm font-extrabold bg-slate-100 text-slate-800 hover:bg-blue-100">الصف الثالث الثانوي</button>
+                    <button onclick="filterGrade('الصف الثاني الثانوي')" class="grade-filter-btn px-4 py-2 rounded-xl text-sm font-extrabold bg-slate-100 text-slate-800 hover:bg-blue-100">الصف الثاني الثانوي</button>
+                    <button onclick="filterGrade('الصف الأول الثانوي')" class="grade-filter-btn px-4 py-2 rounded-xl text-sm font-extrabold bg-slate-100 text-slate-800 hover:bg-blue-100">الصف الأول الثانوي</button>
+                </div>
+                <div class="relative w-full sm:w-72">
+                    <i class="fa-solid fa-magnifying-glass absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-500 text-sm"></i>
+                    <input type="text" id="course-search" oninput="renderCoursesGrid()" placeholder="ابحث عن درس أو فرع رياضيات..."
+                        class="w-full pr-10 pl-4 py-2.5 rounded-xl bg-slate-50 border-2 border-slate-300 text-sm font-bold text-slate-900 focus:outline-none focus:border-blue-600">
+                </div>
+            </section>
+
+            <!-- Courses Grid -->
+            <section id="courses-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"></section>
+        </div>
+
+        <!-- ==================== VIEW 2: REDEEM PAID ACCESS CODE ==================== -->
+        <div id="view-redeem" class="hidden max-w-2xl mx-auto bg-white rounded-3xl p-6 sm:p-9 shadow-xl border-2 border-slate-200 space-y-6">
+            <div class="text-center space-y-2">
+                <div class="w-16 h-16 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center text-3xl mx-auto shadow-inner">
+                    <i class="fa-solid fa-key"></i>
+                </div>
+                <h2 class="text-2xl sm:text-3xl font-black text-slate-950">تفعيل كود المحاضرة المدفوع</h2>
+                <p class="text-base text-slate-700 font-medium">أدخل الكود لفتح الفيديو والملزمة والاختبار الإلكتروني فوراً</p>
+            </div>
+
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-extrabold text-slate-800 mb-1.5">اختر المحاضرة المراد تفعيلها:</label>
+                    <select id="redeem-course-select" class="w-full p-3.5 rounded-xl bg-slate-50 border-2 border-slate-300 text-base font-extrabold text-slate-900 focus:outline-none focus:border-blue-600"></select>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-extrabold text-slate-800 mb-1.5">أدخل الكود الرقمي (أرقام فقط):</label>
+                    <input type="text" inputmode="numeric" pattern="[0-9]*" id="redeem-code-input" dir="ltr" placeholder="مثال: 48291053"
+                        oninput="this.value = this.value.replace(/[^0-9]/g, '')"
+                        class="w-full p-4 rounded-xl bg-slate-50 border-2 border-blue-400 text-center font-mono text-2xl font-black tracking-[0.25em] text-slate-950 focus:outline-none focus:ring-4 ring-blue-500/20">
+                </div>
+
+                <button onclick="redeemAccessCode()" class="w-full py-4 rounded-2xl bg-blue-700 hover:bg-blue-800 text-white font-black text-lg shadow-lg transition flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-unlock-keyhole"></i> تفعيل الكود وفتح المحاضرة الآن
+                </button>
+            </div>
+
+            <!-- Sample Demo Codes Helper -->
+            <div class="p-4 rounded-2xl bg-slate-100 border border-slate-300 space-y-2">
+                <div class="text-sm font-black text-slate-900"><i class="fa-solid fa-circle-info text-blue-700 ml-1"></i> أكواد تجريبية جاهزة للتجربة (اضغط على الكود لنسخه وتعبئته):</div>
+                <div id="demo-codes-list" class="flex flex-wrap gap-2"></div>
+            </div>
+        </div>
+
+        <!-- ==================== VIEW 3: COURSE LESSON PLAYER, PDF & EXAM ==================== -->
+        <div id="view-lesson" class="hidden space-y-6">
+            <div class="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-2xl border-2 border-slate-200 shadow-sm">
+                <button onclick="switchView('home')" class="px-4 py-2.5 rounded-xl bg-slate-100 border border-slate-300 hover:bg-slate-200 text-sm font-extrabold flex items-center gap-2 text-slate-900">
+                    <i class="fa-solid fa-arrow-right"></i> العودة للمحاضرات
+                </button>
+                <div class="text-left">
+                    <span id="lesson-grade-badge" class="px-3 py-1 rounded-full bg-blue-100 text-blue-900 text-xs font-extrabold"></span>
+                    <h2 id="lesson-title-heading" class="text-xl font-black text-slate-950 mt-1"></h2>
+                </div>
+            </div>
+
+            <!-- Lesson Sub-Tabs -->
+            <div class="grid grid-cols-3 gap-3 bg-white p-2.5 rounded-2xl border-2 border-slate-200 shadow-sm">
+                <button onclick="switchLessonTab('video')" id="ltab-video" class="py-3 rounded-xl text-sm sm:text-base font-black bg-blue-700 text-white flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-circle-play"></i> <span>فيديو الشرح</span>
+                </button>
+                <button onclick="switchLessonTab('pdf')" id="ltab-pdf" class="py-3 rounded-xl text-sm sm:text-base font-black text-slate-800 hover:bg-slate-100 flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-file-pdf text-rose-600"></i> <span>الملزمة والملفات</span>
+                </button>
+                <button onclick="switchLessonTab('exam')" id="ltab-exam" class="py-3 rounded-xl text-sm sm:text-base font-black text-slate-800 hover:bg-slate-100 flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-file-pen text-emerald-600"></i> <span>الاختبار الإلكتروني</span>
+                </button>
+            </div>
+
+            <!-- TAB 1: PROTECTED VIDEO PLAYER -->
+            <div id="lpanel-video" class="bg-slate-950 rounded-3xl overflow-hidden shadow-2xl border-2 border-slate-800">
+                <div class="relative aspect-video w-full bg-black flex items-center justify-center">
+                    <div id="video-player-container" class="w-full h-full"></div>
+                    <div id="video-watermark-overlay" class="video-watermark pointer-events-none absolute z-20 px-3.5 py-1.5 rounded-lg bg-black/60 text-white/80 text-xs font-mono font-bold border border-white/20">
+                        طالب: زائر • مستر ناصر 01018464688
+                    </div>
+                </div>
+                <div class="p-5 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h3 id="video-desc-title" class="font-extrabold text-lg"></h3>
+                        <p id="video-desc-body" class="text-sm text-slate-300 mt-0.5"></p>
+                    </div>
+                    <span class="px-3.5 py-1.5 rounded-xl bg-emerald-500/20 text-emerald-300 text-xs font-extrabold border border-emerald-500/30">
+                        <i class="fa-solid fa-shield-halved ml-1"></i> محمي بحقوق مستر ناصر محمد إبراهيم
+                    </span>
+                </div>
+            </div>
+
+            <!-- TAB 2: PDF HANDOUTS & FILES -->
+            <div id="lpanel-pdf" class="hidden bg-white rounded-3xl p-6 shadow-md border-2 border-slate-200 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b-2 border-slate-100">
+                    <div>
+                        <h3 class="font-black text-xl text-slate-950">ملزمة المحاضرة والتمارين (PDF)</h3>
+                        <p id="pdf-file-label" class="text-sm text-slate-700 font-bold mt-0.5"></p>
+                    </div>
+                    <a id="pdf-download-link" href="#" download="ملزمة-مستر-ناصر.pdf" class="px-5 py-3 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-sm font-extrabold flex items-center gap-2 shadow">
+                        <i class="fa-solid fa-download"></i> تحميل الملزمة PDF
+                    </a>
+                </div>
+                <div id="pdf-viewer-box" class="w-full h-[500px] rounded-2xl overflow-hidden border-2 border-slate-300 bg-slate-50 flex items-center justify-center"></div>
+            </div>
+
+            <!-- TAB 3: INTERACTIVE ELECTRONIC EXAM -->
+            <div id="lpanel-exam" class="hidden bg-white rounded-3xl p-6 sm:p-8 shadow-md border-2 border-slate-200 space-y-6">
+                <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b-2 border-slate-100">
+                    <div>
+                        <h3 class="font-black text-xl text-slate-950">الاختبار الإلكتروني التفاعلي</h3>
+                        <p class="text-sm text-slate-700 font-bold mt-0.5">اختر الإجابة الصحيحة لكل سؤال ثم اضغط «تسليم الاختبار»</p>
+                    </div>
+                    <span id="exam-questions-badge" class="px-4 py-1.5 rounded-full bg-emerald-100 text-emerald-900 text-sm font-extrabold"></span>
+                </div>
+
+                <div id="exam-questions-container" class="space-y-5"></div>
+
+                <div id="exam-result-banner" class="hidden p-6 rounded-2xl border-2 text-center space-y-2"></div>
+
+                <button id="submit-exam-btn" onclick="submitStudentExam()" class="w-full py-4 rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white font-black text-lg shadow-lg transition">
+                    <i class="fa-solid fa-check-double ml-1"></i> تسليم الاختبار وعرض النتيجة فوراً
+                </button>
+            </div>
+        </div>
+
+        <!-- ==================== VIEW 4: TEACHER ADMIN DASHBOARD ==================== -->
+        <div id="view-admin" class="hidden space-y-6">
+            <div class="bg-slate-950 text-white rounded-3xl p-6 flex flex-wrap items-center justify-between gap-4 shadow-xl border border-slate-800">
+                <div>
+                    <h2 class="text-2xl font-black text-amber-400">لوحة تحكم مستر ناصر محمد إبراهيم</h2>
+                    <p class="text-sm text-slate-300 font-bold mt-0.5">إدارة الفيديوهات ومعاينتها، بناء الامتحانات بالذكاء الاصطناعي، التسعير، والأكواد الرقمية</p>
+                </div>
+                <div class="flex items-center gap-2.5 flex-wrap">
+                    <button onclick="undoLastAdminAction()" id="admin-undo-btn" disabled
+                        class="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-sm font-black flex items-center gap-2 shadow">
+                        <i class="fa-solid fa-rotate-left"></i>
+                        <span>تراجع عن آخر إجراء (<span id="undo-count-badge">0</span>)</span>
+                    </button>
+                    <label class="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-sm font-extrabold cursor-pointer flex items-center gap-2">
+                        <i class="fa-solid fa-image"></i>
+                        <span>تحديث صورة الواجهة</span>
+                        <input type="file" accept="image/*" onchange="updatePlatformCoverImage(event)" class="hidden">
+                    </label>
+                    <button onclick="switchView('home')" class="px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-sm font-extrabold">معاينة المنصة كطالب</button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-white p-2.5 rounded-2xl border-2 border-slate-200 shadow-sm">
+                <button onclick="switchAdminTab('upload')" id="atab-upload" class="py-3 rounded-xl text-sm font-extrabold bg-blue-700 text-white">١. المحاضرات والتسعير</button>
+                <button onclick="switchAdminTab('exam-builder')" id="atab-exam-builder" class="py-3 rounded-xl text-sm font-extrabold text-slate-800 hover:bg-slate-100">٢. امتحانات Gemini AI</button>
+                <button onclick="switchAdminTab('codes')" id="atab-codes" class="py-3 rounded-xl text-sm font-extrabold text-slate-800 hover:bg-slate-100">٣. الأكواد الرقمية</button>
+                <button onclick="switchAdminTab('results')" id="atab-results" class="py-3 rounded-xl text-sm font-extrabold text-slate-800 hover:bg-slate-100">٤. درجات الطلاب</button>
+            </div>
+
+            <!-- ADMIN TAB 1 -->
+            <div id="apanel-upload" class="bg-white rounded-3xl p-6 sm:p-8 shadow-md border-2 border-slate-200 space-y-5">
+                <h3 class="text-xl font-black text-slate-950 border-b-2 border-slate-100 pb-3">إضافة محاضرة جديدة (فيديو + ملزمة + تحديد السعر أو مجانية)</h3>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                    <div>
+                        <label class="block text-sm font-extrabold text-slate-800 mb-1.5">عنوان المحاضرة:</label>
+                        <input type="text" id="new-course-title" placeholder="مثال: المحاضرة الأولى - التفاضل والاشتقاق" class="w-full p-3.5 rounded-xl bg-slate-50 border-2 border-slate-300 text-base font-bold text-slate-900">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-extrabold text-slate-800 mb-1.5">الصف الدراسي:</label>
+                        <select id="new-course-grade" class="w-full p-3.5 rounded-xl bg-slate-50 border-2 border-slate-300 text-base font-bold text-slate-900">
+                            <option value="الصف الثالث الثانوي">الصف الثالث الثانوي</option>
+                            <option value="الصف الثاني الثانوي">الصف الثاني الثانوي</option>
+                            <option value="الصف الأول الثانوي">الصف الأول الثانوي</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-extrabold text-slate-800 mb-1.5">رابط الفيديو (YouTube أو Google Drive أو رابط مباشر) أو اختر ملف فيديو:</label>
+                        <input type="text" id="new-course-video-url" dir="ltr" placeholder="https://www.youtube.com/watch?v=..." class="w-full p-3.5 rounded-xl bg-slate-50 border-2 border-slate-300 text-sm font-bold text-slate-900 mb-2">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <input type="file" id="new-course-video-file" accept="video/*" class="text-xs font-bold text-slate-700">
+                            <button type="button" onclick="previewDraftMedia()" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-blue-700 text-white text-xs font-extrabold flex items-center gap-1.5">
+                                <i class="fa-solid fa-eye text-amber-400"></i> معاينة الفيديو والملزمة قبل النشر
+                            </button>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-extrabold text-slate-800 mb-1.5">ملزمة الشرح (ملف PDF أو صورة):</label>
+                        <input type="file" id="new-course-pdf-file" accept=".pdf,image/*" class="w-full p-3 rounded-xl bg-slate-50 border-2 border-slate-300 text-sm font-bold text-slate-800">
+                        <div class="mt-3 p-3.5 rounded-2xl bg-slate-50 border-2 border-slate-200 space-y-2.5">
+                            <label class="flex items-center gap-2.5 cursor-pointer font-black text-sm text-emerald-800">
+                                <input type="checkbox" id="new-course-is-free" onchange="toggleCourseFreePricing(this.checked)" class="w-5 h-5 accent-emerald-600">
+                                <span>جعل هذه المحاضرة مجانية بالكامل (تُفتح للطالب فوراً بدون كود)</span>
+                            </label>
+                            <div id="new-course-price-box" class="flex items-center gap-3">
+                                <label class="text-sm font-extrabold text-slate-800">ثمن المحاضرة الذي يقدره المعلم (جنيه):</label>
+                                <input type="number" id="new-course-price" value="80" min="0" class="w-32 p-2.5 rounded-xl bg-white border-2 border-blue-400 text-base font-black text-slate-950">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-sm font-extrabold text-slate-800 mb-1.5">وصف محتوى المحاضرة:</label>
+                    <textarea id="new-course-desc" rows="2" placeholder="شرح القوانين الأساسية وحل مسائل امتحانات الثانوية العامة..." class="w-full p-3.5 rounded-xl bg-slate-50 border-2 border-slate-300 text-base font-bold text-slate-900"></textarea>
+                </div>
+                <div class="flex flex-wrap gap-3">
+                    <button onclick="publishNewCourse()" class="px-7 py-3.5 rounded-2xl bg-blue-700 hover:bg-blue-800 text-white font-black text-base shadow-lg">
+                        <i class="fa-solid fa-cloud-arrow-up ml-1"></i> نشر المحاضرة على المنصة الآن
+                    </button>
+                    <button type="button" onclick="previewDraftMedia()" class="px-5 py-3.5 rounded-2xl bg-slate-200 hover:bg-slate-300 text-slate-950 font-black text-base">
+                        <i class="fa-solid fa-eye ml-1"></i> معاينة تجريبية
+                    </button>
+                </div>
+                <div class="pt-5 border-t-2 border-slate-100">
+                    <h4 class="font-black text-base text-slate-900 mb-3">المحاضرات المنشورة حالياً (يمكنك المعاينة، تعديل السعر أو تحويلها لمجانية، أو الحذف مع إمكانية التراجع):</h4>
+                    <div id="admin-courses-list" class="space-y-3"></div>
+                </div>
+            </div>
+
+            <!-- ADMIN TAB 2: GEMINI AI + MANUAL EXAM BUILDER -->
+            <div id="apanel-exam-builder" class="hidden bg-white rounded-3xl p-6 sm:p-8 shadow-md border-2 border-slate-200 space-y-6">
+                <div class="flex flex-wrap items-center justify-between gap-3 border-b-2 border-slate-100 pb-3">
+                    <h3 class="text-xl font-black text-slate-950">إنشاء اختبار إلكتروني بالذكاء الاصطناعي (Gemini AI) أو يدوياً</h3>
+                    <span class="px-3 py-1 rounded-full bg-indigo-100 text-indigo-900 text-xs font-black"><i class="fa-solid fa-sparkles ml-1"></i> مدعوم بـ Gemini</span>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-extrabold text-slate-800 mb-1.5">اختر المحاضرة لإضافة الأسئلة إليها:</label>
+                    <select id="exam-builder-course" onchange="renderAdminCourseQuestions()" class="w-full p-3.5 rounded-xl bg-slate-50 border-2 border-slate-300 text-base font-bold text-slate-900"></select>
+                </div>
+
+                <!-- Gemini AI Auto Question Generator -->
+                <div class="p-5 rounded-2xl bg-gradient-to-l from-indigo-50 via-blue-50 to-slate-50 border-2 border-indigo-200 space-y-4">
+                    <div class="flex items-center justify-between flex-wrap gap-2">
+                        <div class="font-black text-base text-indigo-950 flex items-center gap-2">
+                            <i class="fa-solid fa-wand-magic-sparkles text-indigo-600 text-lg"></i>
+                            <span>توليد أسئلة رياضيات تلقائياً بواسطة Gemini AI</span>
+                        </div>
+                        <span class="text-xs font-bold text-indigo-700">اكتب عنوان الدرس أو الصق مسائل وسيقوم جيمناي بصياغة الاختبار بالإجابات</span>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
+                        <div class="md:col-span-3">
+                            <input type="text" id="gemini-exam-topic" placeholder="مثال: اشتقاق الدوال المثلثية للصف الثالث الثانوي - أو الصق نص مسائل هنا..."
+                                class="w-full p-3.5 rounded-xl bg-white border-2 border-indigo-300 text-sm font-bold text-slate-950 focus:outline-none focus:border-indigo-600">
+                        </div>
+                        <div>
+                            <select id="gemini-exam-count" class="w-full p-3.5 rounded-xl bg-white border-2 border-indigo-300 text-sm font-black text-slate-900">
+                                <option value="3">٣ أسئلة اختياري</option>
+                                <option value="5" selected>٥ أسئلة اختياري</option>
+                                <option value="10">١٠ أسئلة اختياري</option>
+                            </select>
+                        </div>
+                    </div>
+                    <button id="gemini-gen-btn" onclick="generateExamWithGemini()" class="px-6 py-3 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white font-black text-sm shadow-md flex items-center gap-2">
+                        <i class="fa-solid fa-robot"></i> توليد الأسئلة وإضافتها للاختبار فوراً
+                    </button>
+                </div>
+
+                <!-- Manual Question Addition -->
+                <div class="space-y-4 pt-2 border-t border-slate-200">
+                    <h4 class="font-black text-base text-slate-900">أو أضف سؤالاً يدوياً:</h4>
+                    <div>
+                        <label class="block text-sm font-extrabold text-slate-800 mb-1.5">نص السؤال الرياضي:</label>
+                        <textarea id="exam-q-text" rows="2" placeholder="مثال: إذا كان د(س) = س³ - ٣س + ٥ ، فإن د'(٢) تساوي ........" class="w-full p-3.5 rounded-xl bg-slate-50 border-2 border-slate-300 math-font text-xl font-bold text-slate-950"></textarea>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                        <input type="text" id="exam-opt-0" placeholder="الاختيار الأول (أ)" class="p-3.5 rounded-xl bg-slate-50 border-2 border-slate-300 text-base font-bold text-slate-900">
+                        <input type="text" id="exam-opt-1" placeholder="الاختيار الثاني (ب)" class="p-3.5 rounded-xl bg-slate-50 border-2 border-slate-300 text-base font-bold text-slate-900">
+                        <input type="text" id="exam-opt-2" placeholder="الاختيار الثالث (جـ)" class="p-3.5 rounded-xl bg-slate-50 border-2 border-slate-300 text-base font-bold text-slate-900">
+                        <input type="text" id="exam-opt-3" placeholder="الاختيار الرابع (د)" class="p-3.5 rounded-xl bg-slate-50 border-2 border-slate-300 text-base font-bold text-slate-900">
+                    </div>
+                    <div class="flex flex-wrap items-center justify-between gap-4 pt-2">
+                        <div class="flex items-center gap-2.5">
+                            <label class="text-sm font-extrabold text-slate-800">الإجابة الصحيحة:</label>
+                            <select id="exam-correct-idx" class="p-3 rounded-xl bg-emerald-50 border-2 border-emerald-400 text-emerald-950 text-sm font-black">
+                                <option value="0">الاختيار الأول (أ)</option>
+                                <option value="1">الاختيار الثاني (ب)</option>
+                                <option value="2">الاختيار الثالث (جـ)</option>
+                                <option value="3">الاختيار الرابع (د)</option>
+                            </select>
+                        </div>
+                        <button onclick="addQuestionToCourseExam()" class="px-6 py-3.5 rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white font-black text-base shadow">
+                            <i class="fa-solid fa-plus ml-1"></i> حفظ السؤال في الاختبار
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Current Questions List with Delete + Undo -->
+                <div class="pt-4 border-t-2 border-slate-100 space-y-3">
+                    <h4 class="font-black text-base text-slate-900">الأسئلة الحالية في هذه المحاضرة:</h4>
+                    <div id="admin-course-questions-list" class="space-y-2.5"></div>
+                </div>
+            </div>
+
+            <!-- ADMIN TAB 3 -->
+            <div id="apanel-codes" class="hidden bg-white rounded-3xl p-6 sm:p-8 shadow-md border-2 border-slate-200 space-y-5">
+                <div class="flex flex-wrap items-center justify-between gap-3 border-b-2 border-slate-100 pb-4">
+                    <div>
+                        <h3 class="text-xl font-black text-slate-950">مولد الأكواد الرقمية (أرقام فقط سهلة الإدخال)</h3>
+                        <p class="text-sm text-slate-700 font-bold mt-0.5">يولّد أكواداً من 8 أرقام فقط لكل محاضرة مدفوعة لسهولة إدخالها من الطالب على الهاتف</p>
+                    </div>
+                    <button onclick="exportCodesCSV()" class="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-extrabold flex items-center gap-2">
+                        <i class="fa-solid fa-file-csv text-emerald-400"></i> تصدير Excel / CSV
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end bg-slate-100 p-5 rounded-2xl border border-slate-300">
+                    <div>
+                        <label class="block text-sm font-extrabold text-slate-800 mb-1.5">اختر المحاضرة:</label>
+                        <select id="code-gen-course" class="w-full p-3 rounded-xl bg-white border-2 border-slate-300 text-sm font-bold text-slate-900"></select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-extrabold text-slate-800 mb-1.5">عدد الأكواد:</label>
+                        <input type="number" id="code-gen-count" value="10" min="1" max="200" class="w-full p-3 rounded-xl bg-white border-2 border-slate-300 text-base font-black text-slate-900">
+                    </div>
+                    <button onclick="generatePaidCodesBatch()" class="py-3.5 px-5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-base shadow">
+                        <i class="fa-solid fa-wand-magic-sparkles ml-1"></i> توليد أكواد رقمية الآن
+                    </button>
+                </div>
+
+                <div class="overflow-x-auto rounded-2xl border-2 border-slate-200">
+                    <table class="w-full text-right text-sm">
+                        <thead class="bg-slate-100 text-slate-900 font-black border-b-2 border-slate-200">
+                            <tr>
+                                <th class="p-3.5">الكود الرقمي</th>
+                                <th class="p-3.5">المحاضرة المخصصة</th>
+                                <th class="p-3.5">الحالة</th>
+                                <th class="p-3.5">إجراءات</th>
+                            </tr>
+                        </thead>
+                        <tbody id="admin-codes-tbody" class="divide-y divide-slate-200"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- ADMIN TAB 4 -->
+            <div id="apanel-results" class="hidden bg-white rounded-3xl p-6 sm:p-8 shadow-md border-2 border-slate-200 space-y-4">
+                <h3 class="text-xl font-black text-slate-950 border-b-2 border-slate-100 pb-3">سجل درجات الطلاب</h3>
+                <div class="overflow-x-auto rounded-2xl border-2 border-slate-200">
+                    <table class="w-full text-right text-sm">
+                        <thead class="bg-slate-100 text-slate-900 font-black border-b-2 border-slate-200">
+                            <tr>
+                                <th class="p-3.5">اسم الطالب</th>
+                                <th class="p-3.5">المحاضرة / الاختبار</th>
+                                <th class="p-3.5">الدرجة</th>
+                                <th class="p-3.5">النسبة</th>
+                                <th class="p-3.5">التاريخ</th>
+                            </tr>
+                        </thead>
+                        <tbody id="admin-results-tbody" class="divide-y divide-slate-200"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- ==================== TEACHER MEDIA PREVIEW MODAL ==================== -->
+    <div id="teacher-preview-modal" class="hidden fixed inset-0 z-[90] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl p-5 sm:p-7 w-full max-w-4xl shadow-2xl border-2 border-slate-300 space-y-4 max-h-[92vh] overflow-y-auto">
+            <div class="flex items-center justify-between pb-3 border-b-2 border-slate-100">
+                <div>
+                    <span class="px-3 py-1 rounded-full bg-amber-100 text-amber-900 text-xs font-black">وضع معاينة المعلم</span>
+                    <h3 id="preview-modal-title" class="text-xl font-black text-slate-950 mt-1">معاينة الفيديو والملزمة</h3>
+                </div>
+                <button onclick="closeTeacherPreviewModal()" class="w-10 h-10 rounded-full bg-slate-100 hover:bg-red-100 text-slate-800 hover:text-red-600 flex items-center justify-center font-black text-lg">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div class="space-y-2">
+                    <div class="font-black text-sm text-blue-800"><i class="fa-solid fa-video ml-1"></i> معاينة الفيديو:</div>
+                    <div id="preview-video-box" class="aspect-video w-full rounded-2xl overflow-hidden bg-black border-2 border-slate-300"></div>
+                </div>
+                <div class="space-y-2">
+                    <div class="font-black text-sm text-rose-700"><i class="fa-solid fa-file-pdf ml-1"></i> معاينة الملزمة / المرفق:</div>
+                    <div id="preview-pdf-box" class="aspect-video w-full rounded-2xl overflow-hidden bg-slate-100 border-2 border-slate-300 flex items-center justify-center"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MOBILE APP INSTALLATION MODAL ==================== -->
+    <div id="install-app-modal" class="hidden fixed inset-0 z-[85] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl p-6 sm:p-8 w-full max-w-lg shadow-2xl border-2 border-slate-200 space-y-5">
+            <div class="flex items-center justify-between pb-3 border-b-2 border-slate-100">
+                <h3 class="text-xl font-black text-slate-950">تثبيت المنصة كتطبيق على الهاتف</h3>
+                <button onclick="document.getElementById('install-app-modal').classList.add('hidden')" class="w-9 h-9 rounded-full bg-slate-100 hover:bg-red-100 text-slate-700 hover:text-red-600 flex items-center justify-center font-bold">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div id="native-pwa-prompt-box" class="hidden p-4 rounded-2xl bg-emerald-50 border-2 border-emerald-400 text-center space-y-2.5">
+                <button onclick="triggerNativePWAInstall()" class="w-full py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-base shadow-lg">
+                    <i class="fa-solid fa-download ml-1"></i> تثبيت التطبيق الآن على الشاشة الرئيسية
+                </button>
+            </div>
+            <div class="space-y-3 text-xs sm:text-sm text-slate-800 font-semibold leading-relaxed">
+                <p><strong>١. على الأندرويد (Chrome):</strong> افتح رابط المنصة واضغط على الثلاث نقاط <strong dir="ltr">(⋮)</strong> بالأعلى ثم اختر <strong>«تثبيت التطبيق» (Install App)</strong>.</p>
+                <p><strong>٢. على الآيفون (Safari):</strong> افتح رابط المنصة واضغط على زر المشاركة <strong dir="ltr">(Share)</strong> بالأسفل ثم اختر <strong>«إضافة إلى الصفحة الرئيسية»</strong>.</p>
+                <div class="p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-950">
+                    <strong>إذا كان التطبيق المثبت قديماً:</strong> احذف أيقونة التطبيق القديمة من شاشة الهاتف، ثم افتح الرابط في Chrome واضغط زر <strong>«تحديث الإصدار»</strong> بالأعلى ثم ثبّته من جديد.
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== TEACHER PASSWORD MODAL ==================== -->
+    <div id="teacher-login-modal" class="hidden fixed inset-0 z-[80] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl p-7 w-full max-w-md shadow-2xl border-2 border-slate-200 space-y-5 text-center">
+            <div class="w-16 h-16 rounded-2xl bg-slate-950 text-amber-400 flex items-center justify-center text-3xl mx-auto shadow">
+                <i class="fa-solid fa-lock"></i>
+            </div>
+            <div>
+                <h3 class="text-2xl font-black text-slate-950">دخول لوحة تحكم المعلم</h3>
+                <p class="text-sm text-slate-700 font-bold mt-1">الرقم السري الافتراضي: <span class="font-mono text-blue-700 font-black">2026</span></p>
+            </div>
+            <input type="password" id="teacher-pass-input" dir="ltr" placeholder="••••"
+                class="w-full p-4 rounded-xl bg-slate-50 border-2 border-slate-400 text-center text-2xl font-black tracking-widest text-slate-950 focus:outline-none focus:border-blue-700">
+            <div class="flex gap-3">
+                <button onclick="verifyTeacherPass()" class="flex-1 py-3.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-black text-base">دخول</button>
+                <button onclick="document.getElementById('teacher-login-modal').classList.add('hidden')" class="px-5 py-3.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-900 font-extrabold text-base">إلغاء</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== FOOTER ==================== -->
+    <footer class="bg-slate-950 text-slate-200 py-8 px-4 mt-14 border-t-2 border-slate-800">
+        <div class="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4 text-sm font-bold">
+            <div class="flex items-center gap-3">
+                <span class="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center font-bold text-2xl math-font">π</span>
+                <div>
+                    <div class="text-white font-black text-base">منصة مستر ناصر محمد إبراهيم للرياضيات</div>
+                    <div class="text-slate-400 text-xs">جميع الحقوق محفوظة © ٢٠٢٦</div>
+                </div>
+            </div>
+            <div class="flex flex-wrap items-center justify-center gap-5">
+                <span class="text-purple-300 font-extrabold" dir="ltr">InstaPay: 01018464688</span>
+                <span class="text-red-300 font-extrabold" dir="ltr">Vodafone Cash: 01098834244</span>
+                <a href="mailto:mrnasser66@gmail.com" class="text-blue-300 hover:text-white font-extrabold" dir="ltr">mrnasser66@gmail.com</a>
+                <a href="https://wa.me/201018464688" target="_blank" rel="noopener" class="text-emerald-400 hover:text-emerald-300 font-extrabold" dir="ltr">WhatsApp: 01018464688</a>
+            </div>
+        </div>
+    </footer>
+
+    <!-- Toast Notification -->
+    <div id="platform-toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[100] pointer-events-none opacity-0 transition-all duration-300">
+        <div class="bg-slate-950 text-white px-6 py-3 rounded-full shadow-2xl text-sm font-extrabold flex items-center gap-2.5 border-2 border-amber-400/50">
+            <i class="fa-solid fa-circle-check text-emerald-400 text-base"></i>
+            <span id="platform-toast-msg"></span>
+        </div>
+    </div>
+
+<script>
+const APP_VERSION = '2026.12.16.v4';
+
+// Force unregister old Service Workers & clear stale caches so mobile always gets latest version
+(async function clearStaleAppCaches() {
+    try {
+        if ('serviceWorker' in navigator) {
+            const regs = await navigator.serviceWorker.getRegistrations();
+            for (const reg of regs) {
+                await reg.unregister();
+            }
+        }
+        if ('caches' in window) {
+            const keys = await caches.keys();
+            for (const k of keys) {
+                await caches.delete(k);
+            }
+        }
+    } catch (e) {}
+})();
+
+function forceAppHardRefresh() {
+    showPlatformToast('جاري تحديث المنصة لأحدث إصدار...');
+    setTimeout(() => {
+        const baseUrl = window.location.href.split('?')[0];
+        window.location.replace(`${baseUrl}?v=${Date.now()}`);
+    }, 400);
+}
+
+// Self-contained PWA Manifest + Service Worker Registration for Single-File Hosting
+function generateAppIconDataUrl(size) {
+    const c = document.createElement('canvas');
+    c.width = size;
+    c.height = size;
+    const ctx = c.getContext('2d');
+    const g = ctx.createLinearGradient(0, 0, size, size);
+    g.addColorStop(0, '#1d4ed8');
+    g.addColorStop(1, '#0f172a');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, size, size);
+    ctx.fillStyle = '#fbbf24';
+    ctx.font = `bold ${Math.round(size * 0.55)}px Amiri, serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('π', size / 2, size * 0.46);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `bold ${Math.round(size * 0.09)}px Cairo, sans-serif`;
+    ctx.fillText('MR. NASSER', size / 2, size * 0.83);
+    return c.toDataURL('image/png');
+}
+
+(function initSelfContainedPWA() {
+    try {
+        const icon192 = generateAppIconDataUrl(192);
+        const icon512 = generateAppIconDataUrl(512);
+        document.getElementById('apple-icon-link').href = icon192;
+
+        const cleanStartUrl = window.location.href.split('?')[0] + '?v=' + APP_VERSION;
+        const manifest = {
+            name: 'منصة مستر ناصر محمد إبراهيم للرياضيات',
+            short_name: 'مستر ناصر',
+            start_url: cleanStartUrl,
+            display: 'standalone',
+            background_color: '#0f172a',
+            theme_color: '#0f172a',
+            icons: [
+                { src: icon192, sizes: '192x192', type: 'image/png' },
+                { src: icon512, sizes: '512x512', type: 'image/png' }
+            ]
+        };
+        const blob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+        document.getElementById('pwa-manifest-link').href = URL.createObjectURL(blob);
+    } catch (e) {}
+})();
+
+let deferredInstallPrompt = null;
+window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    document.getElementById('native-pwa-prompt-box')?.classList.remove('hidden');
+});
+
+function openInstallAppGuide() {
+    document.getElementById('install-app-modal').classList.remove('hidden');
+}
+
+async function triggerNativePWAInstall() {
+    if (!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt = null;
+    document.getElementById('install-app-modal').classList.add('hidden');
+}
+
+const STORAGE_KEY = 'mr_nasser_platform_test_v1';
+const defaultPlatformData = {
+    studentName: '',
+    currentGradeFilter: 'all',
+    unlockedCourseIds: ['course-demo-free'],
+    courses: [
+        {
+            id: 'course-demo-free',
+            title: 'محاضرة تمهيدية مجانية: أساسيات التفاضل والنهايات',
+            grade: 'الصف الثالث الثانوي',
+            price: 0,
+            isFree: true,
+            desc: 'مراجعة شاملة لقوانين النهايات والاشتقاق مع حل أهم أفكار امتحانات الثانوية العامة.',
+            videoUrl: 'https://www.youtube.com/embed/WUvTyaaNkzM',
+            pdfName: 'ملزمة-أساسيات-التفاضل-مستر-ناصر.pdf',
+            pdfUrl: '',
+            questions: [
+                { q: 'إذا كانت د(س) = س³ - ٦س + ٤ ، فإن د\'(٢) تساوي ........', options: ['٦', '٨', '١٢', 'صفر'], correct: 0 },
+                { q: 'قيمة نها (س ← ٢) [ (س² - ٤) / (س - ٢) ] تساوي ........', options: ['٢', '٤', 'صفر', 'غير موجودة'], correct: 1 },
+                { q: 'مشتقة الدالة د(س) = جا(٢س) بالنسبة إلى س هي ........', options: ['جتا(٢س)', '-٢ جتا(٢س)', '٢ جتا(٢س)', '٢ جا(٢س)'], correct: 2 }
+            ]
+        },
+        {
+            id: 'course-calc-1',
+            title: 'الوحدة الأولى: الاشتقاق الضمني والبارامتري وتطبيقاته',
+            grade: 'الصف الثالث الثانوي',
+            price: 100,
+            isFree: false,
+            desc: 'شرح تفصيلي للاشتقاق الضمني والبارامتري والمشتقات العليا مع بنك أسئلة المستويات العليا.',
+            videoUrl: 'https://www.youtube.com/embed/WUvTyaaNkzM',
+            pdfName: 'ملزمة-الاشتقاق-الضمني-مستر-ناصر.pdf',
+            pdfUrl: '',
+            questions: [
+                { q: 'إذا كان س² + ص² = ٢٥ ، فإن دص/دس عند النقطة (٣ ، ٤) تساوي ........', options: ['٣ / ٤', '-٣ / ٤', '٤ / ٣', '-٤ / ٣'], correct: 1 },
+                { q: 'المشتقة الثانية للدالة ص = س⁴ عند س = ١ تساوي ........', options: ['٤', '١٢', '٢٤', '٦'], correct: 1 }
+            ]
+        },
+        {
+            id: 'course-sec2-1',
+            title: 'الجبر: الدوال الحقيقية ورسم المنحنيات والتحويلات الهندسية',
+            grade: 'الصف الثاني الثانوي',
+            price: 80,
+            isFree: false,
+            desc: 'تحديد المجال والمدى والاطراد والنوع (زوجية أم فردية) بأسلوب مبسط جداً.',
+            videoUrl: 'https://www.youtube.com/embed/WUvTyaaNkzM',
+            pdfName: 'ملزمة-الدوال-الحقيقية-تانية-ثانوي.pdf',
+            pdfUrl: '',
+            questions: [
+                { q: 'مجال الدالة د(س) = √(س - ٣) هو ........', options: ['[ ٣ ، ∞ [', '] -∞ ، ٣ ]', 'ح - { ٣ }', '[ ٠ ، ∞ ['], correct: 0 }
+            ]
+        }
+    ],
+    codes: [
+        { code: '48291053', courseId: 'course-calc-1', used: false, usedBy: '' },
+        { code: '73910462', courseId: 'course-calc-1', used: false, usedBy: '' },
+        { code: '51940287', courseId: 'course-sec2-1', used: false, usedBy: '' }
+    ],
+    results: []
+};
+
+let db = loadDB();
+let activeCourseId = null;
+let adminUndoStack = [];
+
+function pushUndoSnapshot(actionLabel) {
+    adminUndoStack.push({
+        label: actionLabel,
+        snapshot: JSON.stringify({ courses: db.courses, codes: db.codes, unlockedCourseIds: db.unlockedCourseIds })
+    });
+    if (adminUndoStack.length > 20) adminUndoStack.shift();
+    updateUndoButtonUI();
+}
+
+function updateUndoButtonUI() {
+    const btn = document.getElementById('admin-undo-btn');
+    const badge = document.getElementById('undo-count-badge');
+    if (badge) badge.textContent = adminUndoStack.length;
+    if (btn) btn.disabled = adminUndoStack.length === 0;
+}
+
+function undoLastAdminAction() {
+    if (adminUndoStack.length === 0) return;
+    const prev = adminUndoStack.pop();
+    const restored = JSON.parse(prev.snapshot);
+    db.courses = restored.courses;
+    db.codes = restored.codes;
+    db.unlockedCourseIds = restored.unlockedCourseIds;
+    saveDB();
+    renderAdminDashboard();
+    renderCoursesGrid();
+    updateUndoButtonUI();
+    showPlatformToast(`تم التراجع بنجاح عن: ${prev.label}`);
+}
+
+function loadDB() {
+    try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+            const parsed = JSON.parse(raw);
+            // Ensure legacy alphanumeric demo codes are upgraded to numeric-only if untouched
+            if (Array.isArray(parsed.codes)) {
+                parsed.codes.forEach(cd => {
+                    if (!/^\d+$/.test(cd.code) && !cd.used) {
+                        cd.code = String(Math.floor(10000000 + Math.random() * 90000000));
+                    }
+                });
+            }
+            return parsed;
+        }
+    } catch (e) {}
+    return JSON.parse(JSON.stringify(defaultPlatformData));
+}
+
+function saveDB() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); } catch (e) {}
+    updateStats();
+}
+
+function showPlatformToast(msg) {
+    const box = document.getElementById('platform-toast');
+    document.getElementById('platform-toast-msg').textContent = msg;
+    box.classList.remove('opacity-0');
+    box.classList.add('opacity-100');
+    clearTimeout(window._pToast);
+    window._pToast = setTimeout(() => box.classList.add('opacity-0'), 3200);
+}
+
+function saveStudentName(name) {
+    db.studentName = name.trim();
+    saveDB();
+    updateWatermarkText();
+    showPlatformToast('تم حفظ اسم الطالب بنجاح');
+}
+
+function updateWatermarkText() {
+    const el = document.getElementById('video-watermark-overlay');
+    if (el) el.textContent = `طالب: ${db.studentName || 'طالب بالمنصة'} • منصة مستر ناصر 01018464688`;
+}
+
+function updateStats() {
+    document.getElementById('stat-courses-count').textContent = db.courses.length;
+    document.getElementById('stat-exams-count').textContent = db.courses.reduce((acc, c) => acc + (c.questions?.length ? 1 : 0), 0);
+    document.getElementById('stat-unlocked-count').textContent = db.unlockedCourseIds.length;
+    if (db.studentName) document.getElementById('student-name-input').value = db.studentName;
+}
+
+function switchView(view) {
+    ['home', 'redeem', 'lesson', 'admin'].forEach(v => document.getElementById('view-' + v).classList.add('hidden'));
+    document.getElementById('view-' + view).classList.remove('hidden');
+    document.querySelectorAll('.nav-pill').forEach(b => b.classList.remove('active'));
+    document.getElementById('nav-' + view)?.classList.add('active');
+    if (view === 'home') renderCoursesGrid();
+    if (view === 'redeem') renderRedeemView();
+    if (view === 'admin') renderAdminDashboard();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function filterGrade(grade) {
+    db.currentGradeFilter = grade;
+    document.querySelectorAll('.grade-filter-btn').forEach(btn => {
+        const active = (grade === 'all' && btn.textContent.includes('جميع')) || btn.textContent.trim() === grade;
+        btn.className = active
+            ? 'grade-filter-btn active px-4 py-2 rounded-xl text-sm font-extrabold bg-blue-700 text-white'
+            : 'grade-filter-btn px-4 py-2 rounded-xl text-sm font-extrabold bg-slate-100 text-slate-800 hover:bg-blue-100';
+    });
+    renderCoursesGrid();
+}
+
+function renderCoursesGrid() {
+    const grid = document.getElementById('courses-grid');
+    const query = (document.getElementById('course-search')?.value || '').trim().toLowerCase();
+    const filtered = db.courses.filter(c => {
+        const matchGrade = db.currentGradeFilter === 'all' || c.grade === db.currentGradeFilter;
+        const matchQuery = !query || c.title.toLowerCase().includes(query) || c.desc.toLowerCase().includes(query);
+        return matchGrade && matchQuery;
+    });
+
+    if (filtered.length === 0) {
+        grid.innerHTML = `<div class="col-span-full text-center py-12 bg-white rounded-3xl border-2 border-slate-200 text-slate-700 font-extrabold text-lg">لا توجد محاضرات مطابقة لبحثك حالياً.</div>`;
+        return;
+    }
+
+    grid.innerHTML = filtered.map(c => {
+        const isFree = c.isFree || Number(c.price) === 0;
+        const isUnlocked = isFree || db.unlockedCourseIds.includes(c.id);
+        return `
+        <div class="bg-white rounded-3xl overflow-hidden shadow-md hover:shadow-xl transition border-2 ${isUnlocked ? 'border-emerald-300' : 'border-slate-200'} flex flex-col justify-between">
+            <div>
+                <div class="h-44 bg-gradient-to-br from-slate-900 via-blue-950 to-indigo-950 p-5 flex flex-col justify-between text-white">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="px-3 py-1 rounded-full bg-white/15 text-xs font-extrabold">${c.grade}</span>
+                        ${isFree
+                            ? '<span class="px-3 py-1 rounded-full bg-emerald-400 text-slate-950 text-xs font-black"><i class="fa-solid fa-gift ml-1"></i> مجانية بدون كود</span>'
+                            : isUnlocked
+                                ? '<span class="px-3 py-1 rounded-full bg-emerald-500 text-slate-950 text-xs font-black"><i class="fa-solid fa-lock-open ml-1"></i> مفعّلة لك</span>'
+                                : `<span class="px-3 py-1 rounded-full bg-amber-400 text-slate-950 text-xs font-black"><i class="fa-solid fa-lock ml-1"></i> ${c.price} جنيه</span>`
+                        }
+                    </div>
+                    <div class="flex items-center justify-between">
+                        <span class="math-font text-5xl text-white/25 font-bold">∫ π ∑</span>
+                        <span class="text-xs font-extrabold text-amber-300">مستر ناصر محمد إبراهيم</span>
+                    </div>
+                </div>
+                <div class="p-5 space-y-2.5">
+                    <h3 class="font-black text-lg text-slate-950 leading-snug">${c.title}</h3>
+                    <p class="text-sm text-slate-700 leading-relaxed font-medium">${c.desc}</p>
+                    <div class="flex items-center gap-4 pt-2 text-xs font-extrabold text-slate-700">
+                        <span><i class="fa-solid fa-video text-blue-700 ml-1"></i> فيديو شرح</span>
+                        <span><i class="fa-solid fa-file-pdf text-rose-600 ml-1"></i> ملزمة PDF</span>
+                        <span><i class="fa-solid fa-file-pen text-emerald-700 ml-1"></i> ${c.questions?.length || 0} أسئلة</span>
+                    </div>
+                </div>
+            </div>
+            <div class="p-5 pt-0 space-y-2">
+                ${isUnlocked
+                    ? `<button onclick="openCourseLesson('${c.id}')" class="w-full py-3.5 rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white font-black text-base shadow transition flex items-center justify-center gap-2"><i class="fa-solid fa-play"></i> ابدأ المذاكرة والحل الآن</button>`
+                    : `<div class="flex gap-2">
+                        <input type="text" inputmode="numeric" id="quick-code-${c.id}" dir="ltr" placeholder="أدخل الكود الرقمي"
+                            oninput="this.value = this.value.replace(/[^0-9]/g, '')"
+                            class="flex-1 min-w-0 px-3 py-3 rounded-2xl bg-slate-50 border-2 border-blue-400 text-center font-mono text-base font-black tracking-widest text-slate-950 focus:outline-none">
+                        <button onclick="redeemQuickCardCode('${c.id}')" class="px-4 py-3 rounded-2xl bg-blue-700 hover:bg-blue-800 text-white font-black text-sm shadow transition shrink-0">
+                            <i class="fa-solid fa-unlock ml-1"></i> فتح
+                        </button>
+                       </div>`
+                }
+            </div>
+        </div>`;
+    }).join('');
+}
+
+function redeemQuickCardCode(courseId) {
+    const inp = document.getElementById('quick-code-' + courseId);
+    const codeStr = (inp?.value || '').trim();
+    if (!codeStr) {
+        goToRedeemCourse(courseId);
+        return;
+    }
+    document.getElementById('redeem-course-select').value = courseId;
+    document.getElementById('redeem-code-input').value = codeStr;
+    redeemAccessCode();
+}
+
+function goToRedeemCourse(courseId) {
+    switchView('redeem');
+    document.getElementById('redeem-course-select').value = courseId;
+}
+
+function fillDemoCode(code, courseId) {
+    document.getElementById('redeem-course-select').value = courseId;
+    document.getElementById('redeem-code-input').value = code;
+}
+
+function redeemAccessCode() {
+    const courseId = document.getElementById('redeem-course-select').value;
+    const codeStr = document.getElementById('redeem-code-input').value.trim().replace(/[^0-9]/g, '');
+    if (!codeStr) {
+        showPlatformToast('يرجى إدخال الكود الرقمي أولاً');
+        return;
+    }
+    const found = db.codes.find(c => String(c.code).trim() === codeStr);
+    if (!found) {
+        showPlatformToast('الكود الرقمي غير صحيح — تأكد من الأرقام');
+        return;
+    }
+    if (found.used) {
+        showPlatformToast('هذا الكود تم استخدامه مسبقاً!');
+        return;
+    }
+    found.used = true;
+    found.usedBy = db.studentName || 'طالب';
+    const targetCourseId = found.courseId || courseId;
+    if (!db.unlockedCourseIds.includes(targetCourseId)) {
+        db.unlockedCourseIds.push(targetCourseId);
+    }
+    saveDB();
+    document.getElementById('redeem-code-input').value = '';
+    showPlatformToast('تم تفعيل الكود الرقمي بنجاح! جاري فتح المحاضرة...');
+    setTimeout(() => openCourseLesson(targetCourseId), 500);
+}
+
+function renderRedeemView() {
+    const select = document.getElementById('redeem-course-select');
+    select.innerHTML = db.courses.filter(c => !c.isFree && Number(c.price) > 0).map(c =>
+        `<option value="${c.id}">${c.title} (${c.grade} - ${c.price} ج.م)</option>`
+    ).join('');
+    const available = db.codes.filter(cd => !cd.used);
+    document.getElementById('demo-codes-list').innerHTML = available.length
+        ? available.map(cd => `<button onclick="fillDemoCode('${cd.code}', '${cd.courseId}')" class="px-3.5 py-1.5 rounded-xl bg-white border-2 border-blue-300 font-mono text-sm font-black text-blue-900 hover:bg-blue-50" dir="ltr">${cd.code}</button>`).join('')
+        : '<span class="text-xs text-slate-600 font-bold">تم استخدام جميع الأكواد التجريبية — يمكنك توليد أكواد رقمية جديدة من لوحة المعلم</span>';
+}
+
+function parseSmartVideoSource(rawUrl, isLocal) {
+    const clean = (rawUrl || '').trim();
+    if (!clean) {
+        return {
+            type: 'youtube',
+            embedUrl: 'https://www.youtube-nocookie.com/embed/WUvTyaaNkzM?rel=0&modestbranding=1&playsinline=1',
+            directUrl: 'https://www.youtube.com/watch?v=WUvTyaaNkzM'
+        };
+    }
+    if (isLocal || clean.startsWith('blob:') || clean.startsWith('data:') || /\.(mp4|webm|ogg|mov|m4v)(\?.*)?$/i.test(clean)) {
+        return { type: 'video', embedUrl: clean, directUrl: clean };
+    }
+    // Google Drive video share link support
+    const driveMatch = clean.match(/drive\.google\.com\/(?:file\/d\/|open\?id=)([a-zA-Z0-9_-]+)/);
+    if (driveMatch && driveMatch[1]) {
+        return {
+            type: 'iframe',
+            embedUrl: `https://drive.google.com/file/d/${driveMatch[1]}/preview`,
+            directUrl: clean
+        };
+    }
+    // Extract YouTube Video ID from watch?v=, youtu.be/, shorts/, live/, or embed/
+    const ytMatch = clean.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/|live\/|v\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
+    if (ytMatch && ytMatch[1]) {
+        const vid = ytMatch[1];
+        return {
+            type: 'youtube',
+            embedUrl: `https://www.youtube-nocookie.com/embed/${vid}?rel=0&modestbranding=1&playsinline=1`,
+            directUrl: `https://www.youtube.com/watch?v=${vid}`
+        };
+    }
+    return { type: 'iframe', embedUrl: clean, directUrl: clean };
+}
+
+function renderVideoIntoElement(containerEl, videoUrl, isLocalVideo) {
+    const parsedVideo = parseSmartVideoSource(videoUrl, isLocalVideo);
+    if (parsedVideo.type === 'video') {
+        containerEl.innerHTML = `<video src="${parsedVideo.embedUrl}" controls playsinline preload="metadata" class="w-full h-full bg-black"></video>`;
+    } else {
+        containerEl.innerHTML = `
+            <div class="relative w-full h-full">
+                <iframe src="${parsedVideo.embedUrl}" class="w-full h-full" frameborder="0"
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                    allowfullscreen></iframe>
+                <a href="${parsedVideo.directUrl}" target="_blank" rel="noopener"
+                    class="absolute top-3 left-3 z-30 px-3 py-1.5 rounded-xl bg-slate-900/90 hover:bg-blue-700 text-white text-xs font-extrabold border border-white/25 shadow-lg flex items-center gap-1.5">
+                    <i class="fa-solid fa-up-right-from-square text-amber-400"></i> فتح في مشغل خارجي
+                </a>
+            </div>`;
+    }
+}
+
+function openCourseLesson(courseId) {
+    const course = db.courses.find(c => c.id === courseId);
+    if (!course) return;
+    activeCourseId = courseId;
+    switchView('lesson');
+    document.getElementById('lesson-grade-badge').textContent = course.grade;
+    document.getElementById('lesson-title-heading').textContent = course.title;
+    document.getElementById('video-desc-title').textContent = course.title;
+    document.getElementById('video-desc-body').textContent = course.desc;
+    updateWatermarkText();
+
+    const vBox = document.getElementById('video-player-container');
+    renderVideoIntoElement(vBox, course.videoUrl, course.isLocalVideo);
+
+    document.getElementById('pdf-file-label').textContent = course.pdfName || 'ملزمة المحاضرة PDF';
+    const pdfBox = document.getElementById('pdf-viewer-box');
+    const dlLink = document.getElementById('pdf-download-link');
+    if (course.pdfUrl) {
+        dlLink.href = course.pdfUrl;
+        dlLink.download = course.pdfName || 'ملزمة-مستر-ناصر.pdf';
+        pdfBox.innerHTML = `<iframe src="${course.pdfUrl}" class="w-full h-full"></iframe>`;
+    } else {
+        dlLink.removeAttribute('href');
+        pdfBox.innerHTML = `<div class="text-center p-8 space-y-3"><i class="fa-solid fa-file-pdf text-6xl text-rose-600"></i><div class="font-black text-xl text-slate-900">${course.pdfName}</div><p class="text-sm text-slate-700 font-bold max-w-md">ملزمة تجريبية مدمجة. عند رفع ملف PDF من لوحة المعلم سيظهر هنا مباشرة.</p></div>`;
+    }
+
+    renderLessonExam(course);
+    switchLessonTab('video');
+}
+
+function switchLessonTab(tab) {
+    ['video', 'pdf', 'exam'].forEach(t => {
+        document.getElementById('lpanel-' + t).classList.toggle('hidden', t !== tab);
+        document.getElementById('ltab-' + t).className = t === tab
+            ? 'py-3 rounded-xl text-sm sm:text-base font-black bg-blue-700 text-white flex items-center justify-center gap-2'
+            : 'py-3 rounded-xl text-sm sm:text-base font-black text-slate-800 hover:bg-slate-100 flex items-center justify-center gap-2';
+    });
+}
+
+function renderLessonExam(course) {
+    const qs = course.questions || [];
+    document.getElementById('exam-questions-badge').textContent = `عدد الأسئلة: ${qs.length}`;
+    document.getElementById('exam-result-banner').classList.add('hidden');
+    const container = document.getElementById('exam-questions-container');
+
+    if (qs.length === 0) {
+        container.innerHTML = `<div class="text-center py-8 text-slate-700 font-extrabold text-base">لم يتم إضافة أسئلة لهذا الاختبار بعد.</div>`;
+        document.getElementById('submit-exam-btn').classList.add('hidden');
+        return;
+    }
+
+    document.getElementById('submit-exam-btn').classList.remove('hidden');
+    container.innerHTML = qs.map((item, qIdx) => `
+        <div class="p-5 rounded-2xl bg-slate-50 border-2 border-slate-200 space-y-3.5" id="exam-q-card-${qIdx}">
+            <div class="font-black text-lg text-slate-950 math-font">
+                <span class="inline-block px-3 py-0.5 rounded-lg bg-blue-700 text-white font-sans text-xs ml-2">سؤال ${qIdx + 1}</span>
+                ${item.q}
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                ${item.options.map((opt, oIdx) => `
+                    <label class="flex items-center gap-3 p-3.5 rounded-xl bg-white border-2 border-slate-300 hover:border-blue-600 cursor-pointer transition font-bold text-base text-slate-900">
+                        <input type="radio" name="exam_q_${qIdx}" value="${oIdx}" class="w-5 h-5 accent-blue-700">
+                        <span class="math-font text-lg">${opt}</span>
+                    </label>
+                `).join('')}
+            </div>
+        </div>
+    `).join('');
+}
+
+function submitStudentExam() {
+    const course = db.courses.find(c => c.id === activeCourseId);
+    if (!course || !course.questions?.length) return;
+
+    let score = 0;
+    course.questions.forEach((item, qIdx) => {
+        const selected = document.querySelector(`input[name="exam_q_${qIdx}"]:checked`);
+        const card = document.getElementById(`exam-q-card-${qIdx}`);
+        card.classList.remove('border-emerald-500', 'bg-emerald-50', 'border-red-500', 'bg-red-50');
+        if (selected && parseInt(selected.value, 10) === item.correct) {
+            score++;
+            card.classList.add('border-emerald-500', 'bg-emerald-50');
+        } else {
+            card.classList.add('border-red-500', 'bg-red-50');
+        }
+    });
+
+    const total = course.questions.length;
+    const pct = Math.round((score / total) * 100);
+    const banner = document.getElementById('exam-result-banner');
+    banner.className = `p-6 rounded-2xl border-2 text-center space-y-2 ${pct >= 60 ? 'bg-emerald-50 border-emerald-400 text-emerald-950' : 'bg-amber-50 border-amber-400 text-amber-950'}`;
+    banner.innerHTML = `<div class="text-2xl font-black">نتيجتك: ${score} من ${total} (${pct}%)</div><p class="text-base font-bold">${pct >= 80 ? 'ممتاز يا بطل! مستوى رائع في الرياضيات 🌟' : 'تم تصحيح الاختبار وتظليل الإجابات الصحيحة والخاطئة أعلاه.'}</p>`;
+
+    db.results.unshift({
+        student: db.studentName || 'طالب بالمنصة',
+        courseTitle: course.title,
+        score: `${score} / ${total}`,
+        pct: `${pct}%`,
+        date: new Date().toLocaleDateString('ar-EG')
+    });
+    saveDB();
+    showPlatformToast(`تم تسجيل درجتك: ${score} من ${total}`);
+}
+
+function openTeacherLogin() {
+    document.getElementById('teacher-login-modal').classList.remove('hidden');
+    document.getElementById('teacher-pass-input').focus();
+}
+
+function verifyTeacherPass() {
+    const pass = document.getElementById('teacher-pass-input').value.trim();
+    if (pass === '2026' || pass === '01018464688') {
+        document.getElementById('teacher-login-modal').classList.add('hidden');
+        document.getElementById('teacher-pass-input').value = '';
+        switchView('admin');
+        showPlatformToast('أهلاً بك يا مستر ناصر في لوحة التحكم');
+    } else {
+        showPlatformToast('الرقم السري غير صحيح');
+    }
+}
+
+function switchAdminTab(tab) {
+    ['upload', 'exam-builder', 'codes', 'results'].forEach(t => {
+        document.getElementById('apanel-' + t).classList.toggle('hidden', t !== tab);
+        document.getElementById('atab-' + t).className = t === tab
+            ? 'py-3 rounded-xl text-sm font-extrabold bg-blue-700 text-white'
+            : 'py-3 rounded-xl text-sm font-extrabold text-slate-800 hover:bg-slate-100';
+    });
+    renderAdminDashboard();
+}
+
+function renderAdminDashboard() {
+    updateUndoButtonUI();
+    const courseOpts = db.courses.map(c => `<option value="${c.id}">${c.title} (${c.grade})</option>`).join('');
+    const prevExamCourse = document.getElementById('exam-builder-course').value;
+    const prevCodeCourse = document.getElementById('code-gen-course').value;
+    document.getElementById('exam-builder-course').innerHTML = courseOpts;
+    document.getElementById('code-gen-course').innerHTML = courseOpts;
+    if (prevExamCourse && db.courses.some(c => c.id === prevExamCourse)) document.getElementById('exam-builder-course').value = prevExamCourse;
+    if (prevCodeCourse && db.courses.some(c => c.id === prevCodeCourse)) document.getElementById('code-gen-course').value = prevCodeCourse;
+
+    document.getElementById('admin-courses-list').innerHTML = db.courses.map(c => {
+        const isFree = c.isFree || Number(c.price) === 0;
+        return `
+        <div class="p-4 rounded-2xl bg-slate-50 border-2 border-slate-200 flex flex-wrap items-center justify-between gap-3 text-sm">
+            <div class="space-y-1">
+                <div class="font-black text-slate-950 text-base">${c.title}</div>
+                <div class="text-xs font-extrabold flex items-center gap-2 flex-wrap">
+                    <span class="text-slate-600">${c.grade}</span>
+                    <span>•</span>
+                    ${isFree
+                        ? '<span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900">مجانية بدون كود</span>'
+                        : `<span class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900">مدفوعة (${c.price} جنيه)</span>`
+                    }
+                    <span>•</span>
+                    <span class="text-blue-700">${c.questions?.length || 0} أسئلة</span>
+                </div>
+            </div>
+            <div class="flex items-center gap-2 flex-wrap">
+                <button onclick="previewExistingCourse('${c.id}')" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-blue-700 text-white font-extrabold text-xs flex items-center gap-1.5">
+                    <i class="fa-solid fa-eye text-amber-400"></i> معاينة الفيديو والملزمة
+                </button>
+                <button onclick="toggleCoursePricingStatus('${c.id}')" class="px-3.5 py-2 rounded-xl bg-emerald-100 hover:bg-emerald-200 text-emerald-950 font-extrabold text-xs">
+                    ${isFree ? 'تحويل لمدفوعة بكود' : 'تحويل لمجانية بدون كود'}
+                </button>
+                <button onclick="updateCoursePricePrompt('${c.id}')" class="px-3.5 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 font-extrabold text-xs">
+                    تعديل السعر
+                </button>
+                <button onclick="deleteCourse('${c.id}')" class="px-3.5 py-2 rounded-xl bg-red-100 text-red-800 hover:bg-red-200 font-extrabold text-xs">حذف</button>
+            </div>
+        </div>`;
+    }).join('');
+
+    renderAdminCourseQuestions();
+
+    document.getElementById('admin-codes-tbody').innerHTML = db.codes.map((cd, idx) => {
+        const crs = db.courses.find(c => c.id === cd.courseId);
+        return `<tr>
+            <td class="p-3.5 font-mono font-black text-lg text-blue-800 tracking-wider" dir="ltr">${cd.code}</td>
+            <td class="p-3.5 font-bold text-slate-800">${crs ? crs.title : 'محاضرة محذوفة'}</td>
+            <td class="p-3.5">${cd.used ? `<span class="px-2.5 py-1 rounded-full bg-red-100 text-red-900 font-extrabold text-xs">مستخدم (${cd.usedBy})</span>` : `<span class="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-900 font-extrabold text-xs">متاح للبيع</span>`}</td>
+            <td class="p-3.5 flex items-center gap-2">
+                <button onclick="copyCodeText('${cd.code}')" class="px-3 py-1 rounded-lg bg-slate-200 hover:bg-slate-300 font-extrabold text-xs text-slate-900">نسخ</button>
+                <button onclick="deleteSingleCode(${idx})" class="px-3 py-1 rounded-lg bg-red-100 hover:bg-red-200 font-extrabold text-xs text-red-800">حذف</button>
+            </td>
+        </tr>`;
+    }).join('');
+
+    document.getElementById('admin-results-tbody').innerHTML = db.results.length
+        ? db.results.map(r => `<tr><td class="p-3.5 font-black text-slate-950">${r.student}</td><td class="p-3.5 font-bold text-slate-800">${r.courseTitle}</td><td class="p-3.5 font-black text-blue-800">${r.score}</td><td class="p-3.5 font-black text-emerald-800">${r.pct}</td><td class="p-3.5 text-slate-600 font-bold">${r.date}</td></tr>`).join('')
+        : `<tr><td colspan="5" class="p-6 text-center text-slate-600 font-bold">لا توجد نتائج اختبارات مسجلة بعد.</td></tr>`;
+}
+
+function toggleCourseFreePricing(isFree) {
+    const box = document.getElementById('new-course-price-box');
+    const inp = document.getElementById('new-course-price');
+    if (isFree) {
+        box.classList.add('opacity-40', 'pointer-events-none');
+        inp.value = 0;
+    } else {
+        box.classList.remove('opacity-40', 'pointer-events-none');
+        if (Number(inp.value) === 0) inp.value = 80;
+    }
+}
+
+function toggleCoursePricingStatus(id) {
+    const c = db.courses.find(x => x.id === id);
+    if (!c) return;
+    pushUndoSnapshot(`تغيير حالة مجانية/مدفوعة للمحاضرة: ${c.title}`);
+    const currentlyFree = c.isFree || Number(c.price) === 0;
+    if (currentlyFree) {
+        c.isFree = false;
+        c.price = c.price > 0 ? c.price : 80;
+    } else {
+        c.isFree = true;
+        c.price = 0;
+    }
+    saveDB();
+    renderAdminDashboard();
+    showPlatformToast(c.isFree ? 'تم تحويل المحاضرة إلى مجانية بدون كود' : `تم تحويل المحاضرة إلى مدفوعة (${c.price} جنيه)`);
+}
+
+function updateCoursePricePrompt(id) {
+    const c = db.courses.find(x => x.id === id);
+    if (!c) return;
+    const inlineBoxId = 'price-editor-' + id;
+    if (document.getElementById(inlineBoxId)) return;
+    const btn = event.target;
+    const wrapper = document.createElement('div');
+    wrapper.id = inlineBoxId;
+    wrapper.className = 'flex items-center gap-1.5 bg-white p-1.5 rounded-xl border-2 border-amber-400';
+    wrapper.innerHTML = `
+        <input type="number" min="0" value="${c.price}" class="w-20 px-2 py-1 rounded-lg border text-xs font-black text-slate-950">
+        <button type="button" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-xs font-black">حفظ</button>
+    `;
+    btn.replaceWith(wrapper);
+    const numInp = wrapper.querySelector('input');
+    numInp.focus();
+    wrapper.querySelector('button').onclick = () => {
+        const val = Math.max(0, parseInt(numInp.value || '0', 10));
+        pushUndoSnapshot(`تعديل سعر المحاضرة: ${c.title}`);
+        c.price = val;
+        c.isFree = val === 0;
+        saveDB();
+        renderAdminDashboard();
+        showPlatformToast(val === 0 ? 'تم جعل المحاضرة مجانية (0 جنيه)' : `تم تحديث السعر إلى ${val} جنيه`);
+    };
+}
+
+function previewDraftMedia() {
+    const title = document.getElementById('new-course-title').value.trim() || 'معاينة مسودة المحاضرة';
+    let videoUrl = document.getElementById('new-course-video-url').value.trim();
+    const videoFile = document.getElementById('new-course-video-file').files?.[0];
+    const pdfFile = document.getElementById('new-course-pdf-file').files?.[0];
+
+    let isLocal = false;
+    if (videoFile) {
+        videoUrl = URL.createObjectURL(videoFile);
+        isLocal = true;
+    }
+    const pdfUrl = pdfFile ? URL.createObjectURL(pdfFile) : '';
+    const pdfName = pdfFile ? pdfFile.name : 'لم يتم اختيار ملف ملزمة بعد';
+    openTeacherPreviewModal(title, videoUrl, isLocal, pdfUrl, pdfName);
+}
+
+function previewExistingCourse(courseId) {
+    const c = db.courses.find(x => x.id === courseId);
+    if (!c) return;
+    openTeacherPreviewModal(c.title, c.videoUrl, c.isLocalVideo, c.pdfUrl, c.pdfName);
+}
+
+function openTeacherPreviewModal(title, videoUrl, isLocalVideo, pdfUrl, pdfName) {
+    document.getElementById('preview-modal-title').textContent = title;
+    const vBox = document.getElementById('preview-video-box');
+    const pBox = document.getElementById('preview-pdf-box');
+    renderVideoIntoElement(vBox, videoUrl, isLocalVideo);
+    if (pdfUrl) {
+        pBox.innerHTML = `<iframe src="${pdfUrl}" class="w-full h-full"></iframe>`;
+    } else {
+        pBox.innerHTML = `<div class="text-center p-5 space-y-2"><i class="fa-solid fa-file-pdf text-5xl text-rose-600"></i><div class="font-black text-sm text-slate-900">${pdfName || 'ملزمة المحاضرة'}</div><p class="text-xs text-slate-600 font-bold">اختر ملف PDF من جهازك لمعاينته هنا مباشرة.</p></div>`;
+    }
+    document.getElementById('teacher-preview-modal').classList.remove('hidden');
+}
+
+function closeTeacherPreviewModal() {
+    document.getElementById('teacher-preview-modal').classList.add('hidden');
+    document.getElementById('preview-video-box').innerHTML = '';
+    document.getElementById('preview-pdf-box').innerHTML = '';
+}
+
+function publishNewCourse() {
+    const title = document.getElementById('new-course-title').value.trim();
+    if (!title) return showPlatformToast('يرجى كتابة عنوان المحاضرة أولاً');
+    const grade = document.getElementById('new-course-grade').value;
+    const desc = document.getElementById('new-course-desc').value.trim() || 'محاضرة شرح وتمارين شاملة مع مستر ناصر محمد إبراهيم.';
+    const isFreeChecked = document.getElementById('new-course-is-free').checked;
+    const price = isFreeChecked ? 0 : Math.max(0, parseInt(document.getElementById('new-course-price').value || '0', 10));
+    let videoUrl = document.getElementById('new-course-video-url').value.trim();
+    const videoFile = document.getElementById('new-course-video-file').files?.[0];
+    const pdfFile = document.getElementById('new-course-pdf-file').files?.[0];
+
+    let isLocalVideo = false;
+    if (videoFile) { videoUrl = URL.createObjectURL(videoFile); isLocalVideo = true; }
+    else if (!videoUrl) { videoUrl = 'https://www.youtube.com/embed/WUvTyaaNkzM'; }
+
+    pushUndoSnapshot(`نشر محاضرة: ${title}`);
+    db.courses.unshift({
+        id: 'course-' + Date.now(), title, grade, price, isFree: price === 0, desc, videoUrl, isLocalVideo,
+        pdfName: pdfFile ? pdfFile.name : `ملزمة-${title}.pdf`,
+        pdfUrl: pdfFile ? URL.createObjectURL(pdfFile) : '',
+        questions: []
+    });
+    saveDB();
+    document.getElementById('new-course-title').value = '';
+    document.getElementById('new-course-desc').value = '';
+    document.getElementById('new-course-is-free').checked = false;
+    toggleCourseFreePricing(false);
+    renderAdminDashboard();
+    showPlatformToast('تم نشر المحاضرة بنجاح!');
+}
+
+function deleteCourse(id) {
+    const target = db.courses.find(c => c.id === id);
+    pushUndoSnapshot(`حذف محاضرة: ${target ? target.title : ''}`);
+    db.courses = db.courses.filter(c => c.id !== id);
+    saveDB();
+    renderAdminDashboard();
+    showPlatformToast('تم حذف المحاضرة (يمكنك الضغط على «تراجع» لاستعادتها)');
+}
+
+function renderAdminCourseQuestions() {
+    const listEl = document.getElementById('admin-course-questions-list');
+    if (!listEl) return;
+    const courseId = document.getElementById('exam-builder-course')?.value;
+    const course = db.courses.find(c => c.id === courseId);
+    const qs = course?.questions || [];
+    if (qs.length === 0) {
+        listEl.innerHTML = `<div class="p-4 rounded-xl bg-slate-50 border text-sm font-bold text-slate-600">لا توجد أسئلة مضافة لهذه المحاضرة بعد.</div>`;
+        return;
+    }
+    listEl.innerHTML = qs.map((item, idx) => `
+        <div class="p-3.5 rounded-2xl bg-slate-50 border-2 border-slate-200 flex items-center justify-between gap-3">
+            <div class="space-y-1">
+                <div class="font-black text-base text-slate-950 math-font">${idx + 1}. ${item.q}</div>
+                <div class="text-xs font-extrabold text-emerald-800">الإجابة الصحيحة: ${item.options[item.correct]}</div>
+            </div>
+            <button onclick="deleteExamQuestion('${courseId}', ${idx})" class="px-3 py-1.5 rounded-xl bg-red-100 hover:bg-red-200 text-red-800 text-xs font-extrabold shrink-0">حذف السؤال</button>
+        </div>
+    `).join('');
+}
+
+function deleteExamQuestion(courseId, qIdx) {
+    const course = db.courses.find(c => c.id === courseId);
+    if (!course || !course.questions) return;
+    pushUndoSnapshot('حذف سؤال من الاختبار');
+    course.questions.splice(qIdx, 1);
+    saveDB();
+    renderAdminCourseQuestions();
+    showPlatformToast('تم حذف السؤال (يمكنك التراجع لاستعادته)');
+}
+
+async function generateExamWithGemini() {
+    const courseId = document.getElementById('exam-builder-course').value;
+    const course = db.courses.find(c => c.id === courseId);
+    if (!course) return;
+
+    const topicInput = document.getElementById('gemini-exam-topic').value.trim();
+    const count = parseInt(document.getElementById('gemini-exam-count').value || '5', 10);
+    const promptSubject = topicInput || `${course.title} - ${course.grade}`;
+
+    const btn = document.getElementById('gemini-gen-btn');
+    const origHtml = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> جاري توليد ${count} أسئلة رياضيات بواسطة Gemini...`;
+
+    try {
+        const apiKey = "";
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+        const payload = {
+            contents: [{
+                parts: [{
+                    text: `أنت معلم خبير في الرياضيات للمرحلة الثانوية المصرية. أنشئ ${count} أسئلة اختيار من متعدد باللغة العربية في موضوع: "${promptSubject}". استخدم الرموز الرياضية العربية الواضحة مثل (س ، ص ، د(س) ، نها ، ∫ ، π ، √). لكل سؤال 4 اختيارات ورقم الاختيار الصحيح (0 أو 1 أو 2 أو 3).`
+                }]
+            }],
+            generationConfig: {
+                responseMimeType: "application/json",
+                responseSchema: {
+                    type: "ARRAY",
+                    items: {
+                        type: "OBJECT",
+                        properties: {
+                            "q": { "type": "STRING" },
+                            "options": {
+                                "type": "ARRAY",
+                                "items": { "type": "STRING" }
+                            },
+                            "correct": { "type": "INTEGER" }
+                        },
+                        "required": ["q", "options", "correct"]
+                    }
+                }
+            }
+        };
+
+        let result = null;
+        for (let attempt = 0; attempt < 3; attempt++) {
+            const resp = await fetch(apiUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            if (resp.ok) {
+                result = await resp.json();
+                break;
+            }
+            await new Promise(r => setTimeout(r, 1000 * Math.pow(2, attempt)));
+        }
+
+        const rawJson = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (!rawJson) throw new Error('empty');
+        const generated = JSON.parse(rawJson);
+
+        const validQs = generated.filter(item => item && item.q && Array.isArray(item.options) && item.options.length >= 4).map(item => ({
+            q: item.q,
+            options: item.options.slice(0, 4),
+            correct: Math.min(3, Math.max(0, parseInt(item.correct, 10) || 0))
+        }));
+
+        if (validQs.length === 0) throw new Error('invalid');
+
+        pushUndoSnapshot(`توليد ${validQs.length} أسئلة بـ Gemini`);
+        course.questions = course.questions || [];
+        course.questions.push(...validQs);
+        saveDB();
+        renderAdminCourseQuestions();
+        document.getElementById('gemini-exam-topic').value = '';
+        showPlatformToast(`تم توليد وإضافة ${validQs.length} أسئلة رياضيات بنجاح بواسطة Gemini!`);
+    } catch (err) {
+        showPlatformToast('تعذر الاتصال بـ Gemini حالياً — تأكد من الإنترنت أو أضف السؤال يدوياً');
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = origHtml;
+    }
+}
+
+function addQuestionToCourseExam() {
+    const courseId = document.getElementById('exam-builder-course').value;
+    const qText = document.getElementById('exam-q-text').value.trim();
+    const opts = [0, 1, 2, 3].map(i => document.getElementById('exam-opt-' + i).value.trim());
+    const correct = parseInt(document.getElementById('exam-correct-idx').value, 10);
+    if (!qText || opts.some(o => !o)) return showPlatformToast('يرجى كتابة السؤال وجميع الاختيارات');
+
+    const course = db.courses.find(c => c.id === courseId);
+    if (!course) return;
+    pushUndoSnapshot('إضافة سؤال يدوي للاختبار');
+    course.questions = course.questions || [];
+    course.questions.push({ q: qText, options: opts, correct });
+    saveDB();
+    document.getElementById('exam-q-text').value = '';
+    [0, 1, 2, 3].forEach(i => document.getElementById('exam-opt-' + i).value = '');
+    renderAdminCourseQuestions();
+    showPlatformToast('تمت إضافة السؤال بنجاح!');
+}
+
+function generatePaidCodesBatch() {
+    const courseId = document.getElementById('code-gen-course').value;
+    const count = Math.min(200, Math.max(1, parseInt(document.getElementById('code-gen-count').value || '10', 10)));
+    pushUndoSnapshot(`توليد ${count} كود رقمي`);
+    const existingSet = new Set(db.codes.map(c => String(c.code)));
+    for (let i = 0; i < count; i++) {
+        let numericCode = '';
+        do {
+            numericCode = String(Math.floor(10000000 + Math.random() * 90000000));
+        } while (existingSet.has(numericCode));
+        existingSet.add(numericCode);
+        db.codes.unshift({ code: numericCode, courseId, used: false, usedBy: '' });
+    }
+    saveDB();
+    renderAdminDashboard();
+    showPlatformToast(`تم توليد ${count} كود رقمي (8 أرقام) بنجاح!`);
+}
+
+function deleteSingleCode(idx) {
+    pushUndoSnapshot('حذف كود رقمي');
+    db.codes.splice(idx, 1);
+    saveDB();
+    renderAdminDashboard();
+    showPlatformToast('تم حذف الكود (يمكنك الضغط على تراجع لاستعادته)');
+}
+
+function copyCodeText(txt) {
+    const temp = document.createElement('textarea');
+    temp.value = txt;
+    document.body.appendChild(temp);
+    temp.select();
+    document.execCommand('copy');
+    temp.remove();
+    showPlatformToast(`تم نسخ: ${txt}`);
+}
+
+function exportCodesCSV() {
+    const rows = [['Code', 'Course', 'Status', 'UsedBy']];
+    db.codes.forEach(cd => {
+        const crs = db.courses.find(c => c.id === cd.courseId);
+        rows.push([cd.code, crs ? crs.title : '', cd.used ? 'Used' : 'Available', cd.usedBy || '']);
+    });
+    const csv = '\uFEFF' + rows.map(r => r.map(v => `"${v}"`).join(',')).join('\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+    a.download = `أكواد-منصة-مستر-ناصر-${Date.now()}.csv`;
+    a.click();
+}
+
+function updatePlatformCoverImage(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+        db.coverImage = reader.result;
+        document.getElementById('hero-teacher-cover').src = reader.result;
+        saveDB();
+        showPlatformToast('تم تحديث صورة واجهة المنصة بنجاح!');
+    };
+    reader.readAsDataURL(file);
+}
+
+window.onload = function () {
+    if (db.coverImage) document.getElementById('hero-teacher-cover').src = db.coverImage;
+    updateStats();
+    renderCoursesGrid();
+};
+</script>
+</body>
+</html>
