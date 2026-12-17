@@ -1,26 +1,790 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
-<head>
+<html lang="ar" dir="rtl"><head><script data-bard-client-injected="true">
+  document.addEventListener('input', (event) => {
+    if (event.target && (event.target.isContentEditable || event.target.hasAttribute('contenteditable'))) {
+      const clonedDoc = document.cloneNode(true);
+      const injectedScripts = clonedDoc.querySelectorAll('[data-bard-client-injected="true"]');
+      injectedScripts.forEach(el => el.remove());
+      window.parent.postMessage({
+        type: 'inlineEdit',
+        html: '<!DOCTYPE html>\n' + clonedDoc.documentElement.outerHTML
+      }, '*');
+    }
+  });
+</script><script data-bard-client-injected="true">(function(){'use strict';window.addEventListener("message",a=>{a.data&&a.data.type==="SUPPLEMENTAL_DATA_UPDATE"&&window.dispatchEvent(new CustomEvent("supplementaldataupdate",{detail:a.data.data}))});}).call(this);
+</script><script data-bard-client-injected="true">(function() {
+  const SCROLL_KEYS = new Set([
+    'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
+    ' ', 'Spacebar', 'PageUp', 'PageDown', 'Home', 'End',
+  ]);
+  const HORIZONTAL_KEYS = new Set(['ArrowLeft', 'ArrowRight']);
+
+  function isTextEntryTarget(target) {
+    if (!target) return false;
+    const tagName = target.tagName;
+    return tagName === 'INPUT' || tagName === 'TEXTAREA' ||
+        tagName === 'SELECT' || target.isContentEditable === true;
+  }
+
+  // An element absorbs the key only if it both overflows on the axis being
+  // scrolled and is configured to scroll on that axis. The cheap dimension
+  // test runs first because getComputedStyle forces a style recalc, and this
+  // runs on every keypress. Each axis is read from its own longhand: the
+  // 'overflow' shorthand serializes as two values when the axes differ, which
+  // is the common 'overflow-x: hidden; overflow-y: auto' pane.
+  function canScroll(node, horizontal) {
+    const overflows = horizontal ? node.scrollWidth > node.clientWidth
+                                 : node.scrollHeight > node.clientHeight;
+    if (!overflows) return false;
+    const style = window.getComputedStyle(node);
+    const overflow = horizontal ? style.overflowX : style.overflowY;
+    return overflow === 'auto' || overflow === 'scroll';
+  }
+
+  // Walks up from the event target so nested scrollers keep their behavior.
+  // <body> is included because pages that pin the root height make it the
+  // scroll container.
+  function hasScrollableAncestor(target, horizontal) {
+    let node = target;
+    while (node && node !== document.documentElement) {
+      if (canScroll(node, horizontal)) return true;
+      node = node.parentElement;
+    }
+    return false;
+  }
+
+  function rootCanScroll(horizontal) {
+    const scroller = document.scrollingElement || document.documentElement;
+    if (!scroller) return false;
+    // Tolerate a pixel of rounding so subpixel layouts do not look scrollable.
+    return horizontal ? scroller.scrollWidth > window.innerWidth + 1
+                      : scroller.scrollHeight > window.innerHeight + 1;
+  }
+
+  window.addEventListener('keydown', function(event) {
+    if (!SCROLL_KEYS.has(event.key)) return;
+    if (event.defaultPrevented) return;
+    // Alt and Meta turn arrows into browser history navigation, and Ctrl is
+    // reserved for shortcuts, so none of them are scroll intent.
+    if (event.altKey || event.metaKey || event.ctrlKey) return;
+
+    const target = event.target;
+    if (isTextEntryTarget(target)) return;
+
+    // Anything that can still absorb the scroll gets to keep it.
+    const horizontal = HORIZONTAL_KEYS.has(event.key);
+    if (rootCanScroll(horizontal)) return;
+    if (hasScrollableAncestor(target, horizontal)) return;
+
+    event.preventDefault();
+  }, {capture: true, passive: false});
+})();</script><script data-bard-client-injected="true">
+let realOriginalGetUserMedia = null;
+if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+  realOriginalGetUserMedia = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+}
+
+(function() {
+  if (navigator.mediaDevices && navigator.mediaDevices.__proto__) {
+    try {
+      Object.defineProperty(navigator.mediaDevices.__proto__, 'getUserMedia', {
+        get: function() {
+          return undefined; // Or throw an error
+        },
+        configurable: false
+      });
+    } catch (error) {
+      console.error("Error defining prototype getter:", error);
+    }
+  }
+})();
+
+(function() {
+  const pendingMediaResolvers = {};
+  let nextMediaPromiseId = 0;
+
+  function requestMediaPermissions(constraints) {
+    const mediaPromiseId = nextMediaPromiseId++;
+    const promise = new Promise((resolve, reject) => {
+      pendingMediaResolvers[mediaPromiseId] = (granted) => {
+        delete pendingMediaResolvers[mediaPromiseId];
+        resolve(granted);
+      };
+    });
+
+    window.parent.postMessage({
+      type: 'requestMediaPermission',
+      constraints: constraints,
+      promiseId: mediaPromiseId,
+    }, '*');
+
+    return promise;
+  }
+
+  let originalGetUserMedia = realOriginalGetUserMedia;
+
+  function interceptGetUserMedia() {
+    if (navigator.mediaDevices) {
+      Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {
+        value: function(constraints) {
+          return requestMediaPermissions(constraints).then((granted) => {
+            if (granted) {
+              if (originalGetUserMedia) {
+                return originalGetUserMedia(constraints);
+              } else {
+                throw new Error("Original getUserMedia not available.");
+              }
+            } else {
+              throw new DOMException('Permission denied', 'NotAllowedError');
+            }
+          });
+        },
+        writable: false,
+        configurable: false
+      });
+    }
+  }
+
+  interceptGetUserMedia();
+
+  const observer = new MutationObserver(function(mutationsList, observer) {
+    for (const mutation of mutationsList) {
+      if (mutation.type === 'reconfigured' && mutation.name === 'getUserMedia' && mutation.object === navigator.mediaDevices) {
+        interceptGetUserMedia();
+      } else if (mutation.type === 'attributes' && mutation.attributeName === 'getUserMedia' && mutation.target === navigator.mediaDevices) {
+        interceptGetUserMedia();
+      } else if (mutation.type === 'childList' && mutation.addedNodes) {
+        mutation.addedNodes.forEach(node => {
+          if (node === navigator.mediaDevices) {
+            interceptGetUserMedia();
+          }
+        });
+      }
+    }
+  });
+
+  function interceptSpeechRecognition() {
+    if (!window.SpeechRecognition && !window.webkitSpeechRecognition) {
+      return;
+    }
+
+    const OriginalSpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    const SpeechRecognitionWrapper = function(...args) {
+      const recognizer = new OriginalSpeechRecognition(...args);
+      const originalStart = recognizer.start.bind(recognizer);
+
+      recognizer.start = function() {
+        requestMediaPermissions({ audio: true }).then(granted => {
+          if (granted) {
+            originalStart();
+          } else {
+            const errorEvent = new SpeechRecognitionErrorEvent('error');
+            errorEvent.error = 'not-allowed'; // This is the standard error for permission denial.
+            recognizer.dispatchEvent(errorEvent);
+          }
+        });
+      };
+
+      return recognizer;
+    };
+
+    SpeechRecognitionWrapper.prototype = OriginalSpeechRecognition.prototype;
+    SpeechRecognitionWrapper.prototype.constructor = SpeechRecognitionWrapper;
+
+    if (window.SpeechRecognition) {
+      window.SpeechRecognition = SpeechRecognitionWrapper;
+    }
+    if (window.webkitSpeechRecognition) {
+      window.webkitSpeechRecognition = SpeechRecognitionWrapper;
+    }
+  }
+
+  interceptSpeechRecognition();
+
+  window.addEventListener('message', function(event) {
+    if (event.data) {
+      if (event.data.type === 'resolveMediaPermission') {
+        const { promiseId, granted } = event.data;
+        if (pendingMediaResolvers[promiseId]) {
+          pendingMediaResolvers[promiseId](granted);
+        }
+      }
+    }
+  });
+
+})();</script><script ws-interception-config="{&quot;parentOrigin&quot;:&quot;https://gemini.google.com&quot;,&quot;proxiedDomains&quot;:[]}" data-bard-client-injected="true">(function(){'use strict';var u=typeof Object.defineProperties=="function"?Object.defineProperty:function(b,d,e){if(b==Array.prototype||b==Object.prototype)return b;b[d]=e.value;return b};function v(b){b=["object"==typeof globalThis&&globalThis,b,"object"==typeof window&&window,"object"==typeof self&&self,"object"==typeof global&&global];for(var d=0;d<b.length;++d){var e=b[d];if(e&&e.Math==Math)return e}throw Error("Cannot find global object");}var w=v(this);
+function y(b,d){if(d)a:{var e=w;b=b.split(".");for(var h=0;h<b.length-1;h++){var k=b[h];if(!(k in e))break a;e=e[k]}b=b[b.length-1];h=e[b];d=d(h);d!=h&&d!=null&&u(e,b,{configurable:!0,writable:!0,value:d})}}function z(b){function d(h){return b.next(h)}function e(h){return b.throw(h)}return new Promise(function(h,k){function m(n){n.done?h(n.value):Promise.resolve(n.value).then(d,e).then(m,k)}m(b.next())})}y("globalThis",function(b){return b||w});/*
+
+ Copyright The Closure Library Authors.
+ SPDX-License-Identifier: Apache-2.0
+*/
+function A(b,d){function e(){}e.prototype=d.prototype;b.i=d.prototype;b.prototype=new e;b.prototype.constructor=b;b.h=function(h,k,m){for(var n=Array(arguments.length-2),p=2;p<arguments.length;p++)n[p-2]=arguments[p];return d.prototype[k].apply(h,n)}};function B(b,d,e="*"){function h(a){if(typeof a==="string")return F.encode(a).buffer;if(a instanceof ArrayBuffer)return a.slice(0);if(ArrayBuffer.isView(a))return a.buffer.slice(a.byteOffset,a.byteOffset+a.byteLength);throw Error("Invalid data type");}function k(a){a=h(a);var f={type:"send",data:new Uint8Array(a)},g;(g=r)==null||g.postMessage(f,[a])}function m(){if(!r)throw Error("Data port not captured yet.");r.onmessage=a=>{if(a.data.type==="message"){a=new MessageEvent("message",{data:G.decode(a.data.data)});
+let f;(f=c.onmessage)==null||f.call(c,a);c.dispatchEvent(a)}}}function n(){if(!t)throw Error("Control port not captured yet.");t.onmessage=a=>{switch(a.data.type){case "open":l=1;var f=new Event("open"),g;(g=c.onopen)==null||g.call(c,f);c.dispatchEvent(f);q.forEach(H=>{k(H)});q=[];break;case "close":g=a.data;l=3;g=new CloseEvent("close",{code:g.code,reason:g.reason,wasClean:g.wasClean});(f=c.onclose)==null||f.call(c,g);c.dispatchEvent(g);break;case "error":l=3;f=new Event("error");let x;(x=c.onerror)==
+null||x.call(c,f);c.dispatchEvent(f)}}}function p(a){return z(function*(){var f=new MessageChannel;t=f.port1;var g=new MessageChannel;r=g.port1;n();m();window.parent.postMessage({type:"websocket_open",portOrdering:["control","data"],url:b,protocols:a||[],connectionId:I},e,[f.port2,g.port2])}())}var c=Reflect.construct(EventTarget,[],new.target);c.CONNECTING=0;c.OPEN=1;c.CLOSING=2;c.CLOSED=3;c.url=b;c.binaryType="arraybuffer";c.protocol="";c.extensions="";var l=0,t=null,r=null,q=[],F=new TextEncoder,
+G=new TextDecoder;c.onopen=null;c.onmessage=null;c.onclose=null;c.onerror=null;Object.defineProperty(c,"readyState",{get:()=>l,enumerable:!0,configurable:!0});Object.defineProperty(c,"bufferedAmount",{get:()=>{var a=0;q.forEach(f=>{a+=typeof f==="string"?f.length:f.byteLength});return a},enumerable:!0,configurable:!0});var I=function(){var a;return((a=globalThis.crypto)==null?0:a.randomUUID)?globalThis.crypto.randomUUID():"xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g,f=>{var g=Math.random()*
+16|0;return(f==="x"?g:g&3|8).toString(16)})}();c.send=a=>{if(l===1)a instanceof Blob?a.arrayBuffer().then(f=>{k(f)}):k(a);else if(l===0)if(typeof a==="string")q.push(a);else if(a instanceof ArrayBuffer||ArrayBuffer.isView(a))q.push(h(a));else throw Error("Sending Blob is not supported before the connection is open.");else console.debug("WebSocket send called in CLOSING or CLOSED state; ignored.")};c.close=(a=1E3,f="")=>{if(l!==2&&l!==3){l=2;a={type:"close",code:a,reason:f,wasClean:a===1E3};var g;
+(g=t)==null||g.postMessage(a)}};Promise.resolve().then(()=>p(d));return c}A(B,EventTarget);var C=document.currentScript,D=C==null?void 0:C.getAttribute("ws-interception-config");if(!D)throw Error("WebSocket Interceptor: Missing ws-interception-config attribute in the script tag.");var E=JSON.parse(D);if(!E.parentOrigin||typeof E.parentOrigin!=="string")throw Error("WebSocket Interceptor: Invalid parentOrigin in ws-interception-config");
+(function(b){var d=Object.getOwnPropertyDescriptor(window,"WebSocket");if(!d||d.writable||d.configurable)d=Object.assign(function(e,h){try{let k=(new URL(e)).hostname;if(b.proxiedDomains.some(m=>k===m||k.endsWith(`.${m}`)))return new B(e,h,b.parentOrigin)}catch(k){throw window.parent.postMessage({type:"websocket_blocked",url:e,reason:"blocked_invalid_url"},b.parentOrigin),new DOMException(`WebSocket connection to '${e}' is not allowed in Canvas.`,"SecurityError");}window.parent.postMessage({type:"websocket_blocked",
+url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMException(`WebSocket connection to '${e}' is not allowed in Canvas.`,"SecurityError");},{CONNECTING:0,OPEN:1,CLOSING:2,CLOSED:3}),Object.defineProperty(window,"WebSocket",{value:d,writable:!1,configurable:!1})})({proxiedDomains:E.proxiedDomains||[],parentOrigin:E.parentOrigin});}).call(this);
+</script><script data-bard-client-injected="true">((function(modelInformation) {
+  const originalFetch = window.fetch;
+  // TODO: b/421908508 - Move these out of the script and match all generative AI model calls.
+  let googleLlmBaseApiUrls = [
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.textModelName + ':streamGenerateContent',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.textModelName + ':generateContent',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.imageModelName + ':predict',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.imageModelName + ':predictLongRunning',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.imageEditModelName + ':generateContent',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.imageTransformModelName + ':generateContent',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.videoModelName + ':predict',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.videoModelName + ':predictLongRunning',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.ttsModelName + ':generateContent',
+  ];
+  modelInformation.deprecatedTextModelNames.forEach((modelName) => {
+    googleLlmBaseApiUrls.push(
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':streamGenerateContent',
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':generateContent',
+    );
+  });
+  modelInformation.deprecatedImageModelNames.forEach((modelName) => {
+    googleLlmBaseApiUrls.push(
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':predict',
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':predictLongRunning',
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':generateContent',
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':streamGenerateContent',
+    );
+  });
+  modelInformation.deprecatedGenerateImageModelNames.forEach((modelName) => {
+    googleLlmBaseApiUrls.push(
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':generateContent',
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':streamGenerateContent',
+    );
+  });
+  modelInformation.deprecatedImageTransformModelNames.forEach((modelName) => {
+    googleLlmBaseApiUrls.push(
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':generateContent',
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':streamGenerateContent',
+    );
+  });
+
+  const pendingFetchResolvers = {};
+  let nextPromiseId = 0;
+
+  function handleStringInput(input, optionsArgument) {
+    const actualUrl = input;
+    const fetchCallArgs = [actualUrl, optionsArgument];
+    const effectiveOptions = optionsArgument || {};
+    const bodyForApiKeyCheck = effectiveOptions.body;
+    const bodyForPostMessage = effectiveOptions.body;
+    return { actualUrl, fetchCallArgs, effectiveOptions, bodyForApiKeyCheck, bodyForPostMessage };
+  }
+
+  function handleRequestInput(input, optionsArgument) {
+    const actualUrl = input.url;
+    const fetchCallArgs = [input, optionsArgument];
+    const effectiveOptions = { method: input.method, headers: new Headers(input.headers) };
+    let bodyForApiKeyCheck;
+    let bodyForPostMessage;
+
+    if (optionsArgument) {
+      if (optionsArgument.method) effectiveOptions.method = optionsArgument.method;
+      if (optionsArgument.headers) effectiveOptions.headers = new Headers(optionsArgument.headers);
+      if ('body' in optionsArgument) {
+        bodyForApiKeyCheck = optionsArgument.body;
+        bodyForPostMessage = optionsArgument.body;
+      } else {
+        bodyForApiKeyCheck = undefined;
+        bodyForPostMessage = input.body;
+      }
+    } else {
+      bodyForApiKeyCheck = undefined;
+      bodyForPostMessage = input.body;
+    }
+    return { actualUrl, fetchCallArgs, effectiveOptions, bodyForApiKeyCheck, bodyForPostMessage };
+  }
+
+  window.fetch = function(input, optionsArgument) {
+    let actualUrl;
+    let fetchCallArgs;
+    let effectiveOptions = {};
+    let bodyForApiKeyCheck;
+    let bodyForPostMessage;
+
+    if (typeof input === 'string') {
+      ({actualUrl, fetchCallArgs, effectiveOptions, bodyForApiKeyCheck, bodyForPostMessage} = handleStringInput(input, optionsArgument));
+    } else if (input instanceof Request) {
+      ({actualUrl, fetchCallArgs, effectiveOptions, bodyForApiKeyCheck, bodyForPostMessage} = handleRequestInput(input, optionsArgument));
+    } else {
+      return originalFetch.apply(window, [input, optionsArgument]);
+    }
+
+    effectiveOptions.method = effectiveOptions.method || 'GET';
+    if (!effectiveOptions.headers) {
+      effectiveOptions.headers = new Headers();
+    }
+
+
+    if (typeof actualUrl === 'string' && googleLlmBaseApiUrls.some((url) => actualUrl.startsWith(url))) {
+      let apiKeyIsNull = true;
+
+      const regex = new RegExp("models/([^:]+)");
+      const modelNameMatch = actualUrl.match(regex);
+      const modelName = modelNameMatch ? modelNameMatch[1] : 'unspecified';
+
+
+      try {
+        const urlObject = new URL(actualUrl);  // Use URL object for robust parsing
+        const apiKeyParam = urlObject.searchParams.get('key');
+        if (apiKeyParam) {
+          apiKeyIsNull = false;
+        }
+      } catch (e) {
+        // Continue checks even if URL parsing fails
+      }
+
+      if (apiKeyIsNull && effectiveOptions.headers) {
+        const h = new Headers(effectiveOptions.headers);
+        const apiKeyHeaderValue = h.get('X-API-Key') || h.get('x-api-key');
+        if (apiKeyHeaderValue) {
+          apiKeyIsNull = false;
+          return originalFetch.apply(window, fetchCallArgs);
+        }
+      }
+
+      if (apiKeyIsNull && effectiveOptions.method && ['POST', 'PUT', 'PATCH'].includes(effectiveOptions.method.toUpperCase()) && typeof bodyForApiKeyCheck === 'string') {
+        try {
+          const bodyData = JSON.parse(bodyForApiKeyCheck);
+          if (bodyData && bodyData.apiKey) {
+            apiKeyIsNull = false;
+            return originalFetch.apply(window, fetchCallArgs);
+          }
+        } catch (e) {
+          // Ignore JSON parsing errors
+        }
+      }
+
+      if(apiKeyIsNull) {
+        const promiseId = nextPromiseId++;
+        const promise = new Promise((resolve) => {
+          pendingFetchResolvers[promiseId] = (resolvedResponse) => {
+            delete pendingFetchResolvers[promiseId];
+            resolve(resolvedResponse);
+          };
+        });
+
+        let serializedBodyForPostMessage;
+        if (typeof bodyForPostMessage === 'string' || bodyForPostMessage == null) {
+            serializedBodyForPostMessage = bodyForPostMessage;
+        } else if (bodyForPostMessage instanceof ReadableStream) {
+            serializedBodyForPostMessage = null;
+        } else {
+            try {
+                serializedBodyForPostMessage = JSON.stringify(bodyForPostMessage);
+            } catch (e) {
+                serializedBodyForPostMessage = null;
+            }
+        }
+
+        const messageOptions = {
+            method: effectiveOptions.method,
+            headers: Object.fromEntries(new Headers(effectiveOptions.headers).entries()),
+            body: serializedBodyForPostMessage
+        };
+
+        window.parent.postMessage({
+          type: 'requestFetch',
+          url: actualUrl,
+          modelName: modelName,
+          options: messageOptions,
+          promiseId: promiseId,
+        }, '*');
+
+        return promise;
+      }
+      return originalFetch.apply(window, fetchCallArgs);
+    }
+    return originalFetch.apply(window, fetchCallArgs);
+  };
+
+  window.addEventListener('message', function(event) {
+    if (event.data && event.data.type === 'resolveFetch') {
+      const { promiseId, response } = event.data;
+      if (pendingFetchResolvers[promiseId]) {
+        try {
+          const reconstructedResponse = new Response(response.body, {
+            status: response.status,
+            statusText: response.statusText,
+            headers: new Headers(response.headers),
+          });
+          pendingFetchResolvers[promiseId](reconstructedResponse);
+        } catch (error) {
+          pendingFetchResolvers[promiseId](new Response(null, { status: 500, statusText: "Interceptor Response Reconstruction Error" }));
+        }
+      }
+    }
+  });
+
+}))({"textModelName":"gemini-3.5-flash-lite","imageModelName":"imagen-4.0-generate-001","imageEditModelName":"gemini-3.1-flash-image","imageTransformModelName":"gemini-3-pro-image","videoModelName":"veo-2.0-generate-001","ttsModelName":"gemini-2.5-flash-preview-tts","deprecatedTextModelNames":["gemini-2.0-flash","gemini-2.5-flash","gemini-2.5-flash-preview-04-17","gemini-2.5-flash-preview-05-20","gemini-2.5-flash-preview-09-2025","gemini-3-flash-preview","gemini-3.8-flash"],"deprecatedImageModelNames":["imagen-3.0-generate-001","imagen-3.0-generate-002"],"deprecatedGenerateImageModelNames":["gemini-2.5-flash-image-preview","gemini-2.5-flash-image","gemini-3.1-flash-image-preview"],"deprecatedImageTransformModelNames":["gemini-3-pro-image-preview-11-2025"]})</script><script data-bard-client-injected="true">(function() {
+  const OVERLAY_SELECTOR =
+    'dialog[open], [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="combobox"]';
+
+  function isVisibleOverlay(element) {
+    if (element.closest('[hidden], [aria-hidden="true"], [inert]')) {
+      return false;
+    }
+    if (window.getComputedStyle(element).visibility === 'hidden') {
+      return false;
+    }
+    for (let cur = element; cur; cur = cur.parentElement) {
+      if (window.getComputedStyle(cur).display === 'none') {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function hasOpenOverlay() {
+    const candidates = document.querySelectorAll(OVERLAY_SELECTOR);
+    for (let i = 0; i < candidates.length; i++) {
+      if (isVisibleOverlay(candidates[i])) {
+        return true;
+      }
+    }
+    try {
+      if (document.querySelector('[popover]:popover-open')) {
+        return true;
+      }
+    } catch (e) {
+      // Ignore engines that do not support :popover-open.
+    }
+    return false;
+  }
+
+  function isNonEmptySearchInput(target) {
+    return (
+      Boolean(target) &&
+      target.tagName === 'INPUT' &&
+      typeof target.type === 'string' &&
+      target.type.toLowerCase() === 'search' &&
+      typeof target.value === 'string' &&
+      target.value.length > 0
+    );
+  }
+
+  function shouldIgnoreEscape(event) {
+    return (
+      event.key !== 'Escape' ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey ||
+      event.isComposing ||
+      event.repeat ||
+      event.keyCode === 229 ||
+      isNonEmptySearchInput(event.target)
+    );
+  }
+
+  let shouldIgnoreCaptureState = false;
+
+  window.addEventListener(
+    'keydown',
+    function(event) {
+      if (event.key === 'Escape') {
+        shouldIgnoreCaptureState =
+          hasOpenOverlay() || isNonEmptySearchInput(event.target);
+      }
+    },
+    {capture: true},
+  );
+
+  window.addEventListener('keydown', function(event) {
+    if (
+      shouldIgnoreEscape(event) ||
+      event.defaultPrevented ||
+      shouldIgnoreCaptureState
+    ) {
+      return;
+    }
+    const wasBlockedOnCapture = shouldIgnoreCaptureState;
+    queueMicrotask(function() {
+      if (event.defaultPrevented || wasBlockedOnCapture) {
+        return;
+      }
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage({'type': 'escapeKey'}, '*');
+      }
+    });
+  });
+})();</script><script data-bard-client-injected="true">(function() {
+  function normalizeSlug(str) {
+    try {
+      return str
+        .trim()
+        .toLowerCase()
+        .replace(/[^p{L}p{N}s_-]/gu, '')
+        .replace(/s+/g, '-');
+    } catch (e) {
+      return str
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9s_-]/g, '')
+        .replace(/s+/g, '-');
+    }
+  }
+
+  function findTargetElement(hash) {
+    if (!hash || hash === '#') {
+      return null;
+    }
+    const rawId = hash.startsWith('#') ? hash.slice(1) : hash;
+    let decodedId = rawId;
+    try {
+      decodedId = decodeURIComponent(rawId);
+    } catch (e) {
+      // Ignore URI malformed errors.
+    }
+
+    // 1. Direct ID match (raw and decoded).
+    let target = document.getElementById(rawId) || document.getElementById(decodedId);
+    if (target) {
+      return target;
+    }
+
+    // 2. Name attribute match (<a name="...">).
+    try {
+      if (typeof CSS !== 'undefined' && CSS.escape) {
+        target =
+          document.querySelector('[name="' + CSS.escape(rawId) + '"]') ||
+          document.querySelector('[name="' + CSS.escape(decodedId) + '"]');
+      } else {
+        const namedElements = document.getElementsByName(rawId);
+        if (namedElements && namedElements.length > 0) {
+          return namedElements[0];
+        }
+      }
+    } catch (e) {
+      // Ignore querySelector syntax errors.
+    }
+    if (target) {
+      return target;
+    }
+
+    // 3. Match heading text by slug (for Markdown TOCs where headings lack explicit IDs).
+    const targetSlug = normalizeSlug(decodedId);
+    if (targetSlug) {
+      for (const heading of document.querySelectorAll('h1, h2, h3, h4, h5, h6')) {
+        if (normalizeSlug(heading.textContent || '') === targetSlug) {
+          return heading;
+        }
+      }
+    }
+
+    return null;
+  }
+
+  document.addEventListener('click', function(event) {
+    const target = event.target;
+    const anchor = target && typeof target.closest === 'function' ? target.closest('a') : null;
+    if (!anchor) {
+      return;
+    }
+
+    const href = anchor.getAttribute('href');
+    if (
+      !href ||
+      href.trim().toLowerCase().startsWith('javascript:') ||
+      anchor.hasAttribute('download')
+    ) {
+      return;
+    }
+
+    // Check if the link is an in-page hash / anchor link.
+    if (href.startsWith('#')) {
+      event.preventDefault();
+      const targetElement = findTargetElement(href);
+      if (targetElement) {
+        targetElement.scrollIntoView({behavior: 'smooth', block: 'start'});
+      }
+      return;
+    }
+
+    // Check if the URL has the same origin/pathname but with a hash.
+    try {
+      const url = new URL(anchor.href, window.location.href);
+      if (
+        url.hash &&
+        url.origin === window.location.origin &&
+        url.pathname === window.location.pathname
+      ) {
+        event.preventDefault();
+        const targetElement = findTargetElement(url.hash);
+        if (targetElement) {
+          targetElement.scrollIntoView({behavior: 'smooth', block: 'start'});
+        }
+        return;
+      }
+    } catch (e) {
+      // Fall through if URL parsing fails.
+    }
+
+    // For all external or full navigation links, prevent iframe-level navigation
+    // (which breaks in AGSA WebView or sandboxed iframes) and ensure they open
+    // safely in a new tab/window.
+    if (anchor.target !== '_blank') {
+      event.preventDefault();
+      window.open(anchor.href, '_blank', 'noopener,noreferrer');
+    }
+  }, {capture: true});
+})();</script><script data-bard-client-injected="true">(function(){'use strict';function a(){window.parent.postMessage({type:"interaction"},"*")}window.addEventListener("click",a,{capture:!0,passive:!0});window.addEventListener("touchstart",a,{capture:!0,passive:!0});window.addEventListener("keydown",a,{capture:!0,passive:!0});}).call(this);
+</script><script data-bard-client-injected="true">(function() {
+  const originalConsoleLog = console.log;
+  const originalConsoleError = console.error;
+
+    /**
+   * Normalizes an error event or a promise rejection reason into a structured error object.
+   * @param {*} errorEventOrReason The error object or reason.
+   * @return {object} Structured error data { message, name, stack }.
+   */
+  function getErrorObject(errorEventOrReason) {
+    if (errorEventOrReason instanceof Error) {
+      return {
+        message: errorEventOrReason.message,
+        name: errorEventOrReason.name,
+        stack: errorEventOrReason.stack,
+      };
+    }
+    // Fallback for non-Error objects.
+    try {
+      return {
+        message: JSON.stringify(errorEventOrReason),
+        name: 'UnknownErrorType',
+        stack: null,
+      };
+    } catch (e) {
+      return {
+        message: String(errorEventOrReason),
+        name: 'UnknownErrorTypeNonStringifiable',
+        stack: null,
+      };
+    }
+  }
+
+  /**
+   * Converts an array of arguments (from log/error) into a single string.
+   * Handles Error objects specially to include their message and stack.
+   * @param {Array<*>} args - Arguments passed to console methods.
+   * @return {string} A string representation of the arguments.
+   */
+  function stringifyArgs(args) {
+    return args
+      .map((arg) => {
+        if (arg instanceof Error) {
+          const {message, stack} = arg;
+          return `Error: ${message}${stack ? ('\nStack: ' + stack) : ''}`;
+        }
+        if (typeof arg === 'object' && arg !== null) {
+          try {
+            return JSON.stringify(arg);
+          } catch (error) {
+            return '[Circular Object]';
+          }
+        } else {
+          return String(arg);
+        }
+      })
+      .join(' ');
+  }
+
+  console.log = function(...args) {
+    const logString = stringifyArgs(args);
+    window.parent.postMessage({ type: 'log', message: logString }, '*');
+    originalConsoleLog.apply(console, args);
+  };
+
+  console.error = function(...args) {
+    let errorData;
+    if (args.length > 0 && args[0] instanceof Error) {
+      const err = args[0];
+      // If the first arg is an Error, capture its details.
+      errorData = {
+        type: 'error',
+        source: 'CONSOLE_ERROR',
+        ...getErrorObject(err),
+        rawArgsString: stringifyArgs(args.slice(1)),
+        timestamp: new Date().toISOString(),
+      };
+    } else {
+      // If not an Error object, treat all args as a general error message.
+      errorData = {
+        type: 'error',
+        source: 'CONSOLE_ERROR',
+        message: stringifyArgs(args),
+        name: 'ConsoleLoggedError',
+        stack: null,
+        timestamp: new Date().toISOString(),
+      };
+    }
+    window.parent.postMessage(errorData, '*');
+    originalConsoleError.apply(console, args);
+  };
+
+  // Listen for global unhandled synchronous errors.
+  window.addEventListener('error', function(event) {
+    const errorDetails = event.error ? getErrorObject(event.error) : {
+      message: event.message,
+      name: 'GlobalError',
+      stack: null,
+      filename: event.filename,
+      lineno: event.lineno,
+      colno: event.colno,
+    };
+
+    window.parent.postMessage({
+      type: 'error',
+      source: 'global',
+      ...errorDetails,
+      message: errorDetails.message || event.message,
+      timestamp: new Date().toISOString(),
+    }, '*');
+  });
+
+  // Listen for unhandled promise rejections (asynchronous errors).
+  window.addEventListener('unhandledrejection', function(event) {
+    const errorDetails = getErrorObject(event.reason);
+
+    window.parent.postMessage({
+      type: 'error',
+      source: 'unhandledrejection',
+      ...errorDetails,
+      message: errorDetails.message || 'Unhandled Promise Rejection',
+      timestamp: new Date().toISOString(),
+    }, '*');
+  });
+
+})();</script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>منصة مستر ناصر محمد إبراهيم للرياضيات | المرحلة الثانوية</title>
+    <!-- منع التخزين المؤقت القديم على الهواتف -->
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
+    <meta http-equiv="Expires" content="0">
 
-    <!-- PWA & Mobile App Capabilities (Self-Contained for Instant Testing) -->
-    <link rel="manifest" id="pwa-manifest-link" href="#">
+    <title>منصة مستر ناصر محمد إبراهيم للرياضيات | الإصدار المحدث 2026</title>
+
     <meta name="theme-color" content="#0f172a">
-    <link rel="apple-touch-icon" id="apple-icon-link" href="#">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="مستر ناصر">
-    <meta name="mobile-web-app-capable" content="yes">
 
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
 
     <!-- Google Fonts: Cairo & Amiri -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Cairo:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+    <link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&amp;family=Cairo:wght@500;600;700;800;900&amp;display=swap" rel="stylesheet">
 
     <!-- Font Awesome Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
@@ -30,12 +794,8 @@
             font-family: 'Cairo', sans-serif;
             background-color: #f1f5f9;
             color: #0f172a;
-            font-size: 16px;
-            line-height: 1.7;
         }
-        .math-font {
-            font-family: 'Amiri', serif !important;
-        }
+        .math-font { font-family: 'Amiri', serif !important; }
         .nav-pill.active {
             background: linear-gradient(135deg, #1d4ed8, #1e40af);
             color: #ffffff;
@@ -47,152 +807,97 @@
             66% { top: 24%; right: 68%; }
             100% { top: 14%; right: 10%; }
         }
-        .video-watermark {
-            animation: watermark-float 18s infinite ease-in-out;
-        }
+        .video-watermark { animation: watermark-float 18s infinite ease-in-out; }
     </style>
-</head>
+<style>*, ::before, ::after{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgb(59 130 246 / 0.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }::backdrop{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgb(59 130 246 / 0.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }/* ! tailwindcss v3.4.17 | MIT License | https://tailwindcss.com */*,::after,::before{box-sizing:border-box;border-width:0;border-style:solid;border-color:#e5e7eb}::after,::before{--tw-content:''}:host,html{line-height:1.5;-webkit-text-size-adjust:100%;-moz-tab-size:4;tab-size:4;font-family:ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";font-feature-settings:normal;font-variation-settings:normal;-webkit-tap-highlight-color:transparent}body{margin:0;line-height:inherit}hr{height:0;color:inherit;border-top-width:1px}abbr:where([title]){-webkit-text-decoration:underline dotted;text-decoration:underline dotted}h1,h2,h3,h4,h5,h6{font-size:inherit;font-weight:inherit}a{color:inherit;text-decoration:inherit}b,strong{font-weight:bolder}code,kbd,pre,samp{font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;font-feature-settings:normal;font-variation-settings:normal;font-size:1em}small{font-size:80%}sub,sup{font-size:75%;line-height:0;position:relative;vertical-align:baseline}sub{bottom:-.25em}sup{top:-.5em}table{text-indent:0;border-color:inherit;border-collapse:collapse}button,input,optgroup,select,textarea{font-family:inherit;font-feature-settings:inherit;font-variation-settings:inherit;font-size:100%;font-weight:inherit;line-height:inherit;letter-spacing:inherit;color:inherit;margin:0;padding:0}button,select{text-transform:none}button,input:where([type=button]),input:where([type=reset]),input:where([type=submit]){-webkit-appearance:button;background-color:transparent;background-image:none}:-moz-focusring{outline:auto}:-moz-ui-invalid{box-shadow:none}progress{vertical-align:baseline}::-webkit-inner-spin-button,::-webkit-outer-spin-button{height:auto}[type=search]{-webkit-appearance:textfield;outline-offset:-2px}::-webkit-search-decoration{-webkit-appearance:none}::-webkit-file-upload-button{-webkit-appearance:button;font:inherit}summary{display:list-item}blockquote,dd,dl,figure,h1,h2,h3,h4,h5,h6,hr,p,pre{margin:0}fieldset{margin:0;padding:0}legend{padding:0}menu,ol,ul{list-style:none;margin:0;padding:0}dialog{padding:0}textarea{resize:vertical}input::placeholder,textarea::placeholder{opacity:1;color:#9ca3af}[role=button],button{cursor:pointer}:disabled{cursor:default}audio,canvas,embed,iframe,img,object,svg,video{display:block;vertical-align:middle}img,video{max-width:100%;height:auto}[hidden]:where(:not([hidden=until-found])){display:none}.pointer-events-none{pointer-events:none}.fixed{position:fixed}.absolute{position:absolute}.relative{position:relative}.sticky{position:sticky}.inset-0{inset:0px}.bottom-5{bottom:1.25rem}.left-1\/2{left:50%}.top-0{top:0px}.z-20{z-index:20}.z-50{z-index:50}.z-\[100\]{z-index:100}.z-\[80\]{z-index:80}.mx-auto{margin-left:auto;margin-right:auto}.mb-1{margin-bottom:0.25rem}.mb-2{margin-bottom:0.5rem}.mb-3{margin-bottom:0.75rem}.ml-1{margin-left:0.25rem}.mt-0\.5{margin-top:0.125rem}.mt-1{margin-top:0.25rem}.block{display:block}.flex{display:flex}.inline-flex{display:inline-flex}.grid{display:grid}.hidden{display:none}.aspect-video{aspect-ratio:16 / 9}.h-11{height:2.75rem}.h-14{height:3.5rem}.h-4{height:1rem}.h-\[500px\]{height:500px}.h-full{height:100%}.min-h-screen{min-height:100vh}.w-11{width:2.75rem}.w-14{width:3.5rem}.w-24{width:6rem}.w-4{width:1rem}.w-full{width:100%}.max-w-7xl{max-width:80rem}.max-w-md{max-width:28rem}.max-w-sm{max-width:24rem}.max-w-xl{max-width:36rem}.flex-1{flex:1 1 0%}.-translate-x-1\/2{--tw-translate-x:-50%;transform:translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.cursor-pointer{cursor:pointer}.grid-cols-1{grid-template-columns:repeat(1, minmax(0, 1fr))}.grid-cols-2{grid-template-columns:repeat(2, minmax(0, 1fr))}.grid-cols-3{grid-template-columns:repeat(3, minmax(0, 1fr))}.flex-col{flex-direction:column}.flex-wrap{flex-wrap:wrap}.items-center{align-items:center}.justify-center{justify-content:center}.justify-between{justify-content:space-between}.gap-1\.5{gap:0.375rem}.gap-2{gap:0.5rem}.gap-2\.5{gap:0.625rem}.gap-3{gap:0.75rem}.gap-4{gap:1rem}.gap-6{gap:1.5rem}.gap-7{gap:1.75rem}.space-y-1 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(0.25rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(0.25rem * var(--tw-space-y-reverse))}.space-y-1\.5 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(0.375rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(0.375rem * var(--tw-space-y-reverse))}.space-y-2 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(0.5rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(0.5rem * var(--tw-space-y-reverse))}.space-y-2\.5 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(0.625rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(0.625rem * var(--tw-space-y-reverse))}.space-y-4 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(1rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(1rem * var(--tw-space-y-reverse))}.space-y-5 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(1.25rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(1.25rem * var(--tw-space-y-reverse))}.space-y-7 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(1.75rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(1.75rem * var(--tw-space-y-reverse))}.divide-y > :not([hidden]) ~ :not([hidden]){--tw-divide-y-reverse:0;border-top-width:calc(1px * calc(1 - var(--tw-divide-y-reverse)));border-bottom-width:calc(1px * var(--tw-divide-y-reverse))}.overflow-hidden{overflow:hidden}.overflow-x-auto{overflow-x:auto}.rounded-2xl{border-radius:1rem}.rounded-3xl{border-radius:1.5rem}.rounded-full{border-radius:9999px}.rounded-lg{border-radius:0.5rem}.rounded-xl{border-radius:0.75rem}.border{border-width:1px}.border-2{border-width:2px}.border-b{border-bottom-width:1px}.border-b-2{border-bottom-width:2px}.border-t{border-top-width:1px}.border-amber-300{--tw-border-opacity:1;border-color:rgb(252 211 77 / var(--tw-border-opacity, 1))}.border-amber-400\/50{border-color:rgb(251 191 36 / 0.5)}.border-blue-400{--tw-border-opacity:1;border-color:rgb(96 165 250 / var(--tw-border-opacity, 1))}.border-blue-400\/40{border-color:rgb(96 165 250 / 0.4)}.border-blue-400\/50{border-color:rgb(96 165 250 / 0.5)}.border-emerald-300{--tw-border-opacity:1;border-color:rgb(110 231 183 / var(--tw-border-opacity, 1))}.border-emerald-400{--tw-border-opacity:1;border-color:rgb(52 211 153 / var(--tw-border-opacity, 1))}.border-purple-400\/50{border-color:rgb(192 132 252 / 0.5)}.border-red-400\/50{border-color:rgb(248 113 113 / 0.5)}.border-slate-200{--tw-border-opacity:1;border-color:rgb(226 232 240 / var(--tw-border-opacity, 1))}.border-slate-300{--tw-border-opacity:1;border-color:rgb(203 213 225 / var(--tw-border-opacity, 1))}.border-slate-400{--tw-border-opacity:1;border-color:rgb(148 163 184 / var(--tw-border-opacity, 1))}.border-slate-700{--tw-border-opacity:1;border-color:rgb(51 65 85 / var(--tw-border-opacity, 1))}.border-slate-800{--tw-border-opacity:1;border-color:rgb(30 41 59 / var(--tw-border-opacity, 1))}.border-white\/20{border-color:rgb(255 255 255 / 0.2)}.bg-amber-100{--tw-bg-opacity:1;background-color:rgb(254 243 199 / var(--tw-bg-opacity, 1))}.bg-amber-400{--tw-bg-opacity:1;background-color:rgb(251 191 36 / var(--tw-bg-opacity, 1))}.bg-amber-50{--tw-bg-opacity:1;background-color:rgb(255 251 235 / var(--tw-bg-opacity, 1))}.bg-black{--tw-bg-opacity:1;background-color:rgb(0 0 0 / var(--tw-bg-opacity, 1))}.bg-black\/60{background-color:rgb(0 0 0 / 0.6)}.bg-black\/70{background-color:rgb(0 0 0 / 0.7)}.bg-blue-100{--tw-bg-opacity:1;background-color:rgb(219 234 254 / var(--tw-bg-opacity, 1))}.bg-blue-600\/30{background-color:rgb(37 99 235 / 0.3)}.bg-blue-700{--tw-bg-opacity:1;background-color:rgb(29 78 216 / var(--tw-bg-opacity, 1))}.bg-emerald-100{--tw-bg-opacity:1;background-color:rgb(209 250 229 / var(--tw-bg-opacity, 1))}.bg-emerald-50{--tw-bg-opacity:1;background-color:rgb(236 253 245 / var(--tw-bg-opacity, 1))}.bg-emerald-600{--tw-bg-opacity:1;background-color:rgb(5 150 105 / var(--tw-bg-opacity, 1))}.bg-emerald-700{--tw-bg-opacity:1;background-color:rgb(4 120 87 / var(--tw-bg-opacity, 1))}.bg-indigo-600{--tw-bg-opacity:1;background-color:rgb(79 70 229 / var(--tw-bg-opacity, 1))}.bg-purple-600{--tw-bg-opacity:1;background-color:rgb(147 51 234 / var(--tw-bg-opacity, 1))}.bg-red-600{--tw-bg-opacity:1;background-color:rgb(220 38 38 / var(--tw-bg-opacity, 1))}.bg-rose-700{--tw-bg-opacity:1;background-color:rgb(190 18 60 / var(--tw-bg-opacity, 1))}.bg-slate-100{--tw-bg-opacity:1;background-color:rgb(241 245 249 / var(--tw-bg-opacity, 1))}.bg-slate-200{--tw-bg-opacity:1;background-color:rgb(226 232 240 / var(--tw-bg-opacity, 1))}.bg-slate-50{--tw-bg-opacity:1;background-color:rgb(248 250 252 / var(--tw-bg-opacity, 1))}.bg-slate-800{--tw-bg-opacity:1;background-color:rgb(30 41 59 / var(--tw-bg-opacity, 1))}.bg-slate-900{--tw-bg-opacity:1;background-color:rgb(15 23 42 / var(--tw-bg-opacity, 1))}.bg-slate-950{--tw-bg-opacity:1;background-color:rgb(2 6 23 / var(--tw-bg-opacity, 1))}.bg-white{--tw-bg-opacity:1;background-color:rgb(255 255 255 / var(--tw-bg-opacity, 1))}.bg-white\/15{background-color:rgb(255 255 255 / 0.15)}.bg-gradient-to-br{background-image:linear-gradient(to bottom right, var(--tw-gradient-stops))}.from-blue-700{--tw-gradient-from:#1d4ed8 var(--tw-gradient-from-position);--tw-gradient-to:rgb(29 78 216 / 0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to)}.via-indigo-700{--tw-gradient-to:rgb(67 56 202 / 0)  var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from), #4338ca var(--tw-gradient-via-position), var(--tw-gradient-to)}.to-slate-900{--tw-gradient-to:#0f172a var(--tw-gradient-to-position)}.p-2{padding:0.5rem}.p-2\.5{padding:0.625rem}.p-3{padding:0.75rem}.p-3\.5{padding:0.875rem}.p-4{padding:1rem}.p-5{padding:1.25rem}.p-6{padding:1.5rem}.px-2\.5{padding-left:0.625rem;padding-right:0.625rem}.px-3{padding-left:0.75rem;padding-right:0.75rem}.px-3\.5{padding-left:0.875rem;padding-right:0.875rem}.px-4{padding-left:1rem;padding-right:1rem}.px-5{padding-left:1.25rem;padding-right:1.25rem}.px-6{padding-left:1.5rem;padding-right:1.5rem}.py-0\.5{padding-top:0.125rem;padding-bottom:0.125rem}.py-1{padding-top:0.25rem;padding-bottom:0.25rem}.py-2{padding-top:0.5rem;padding-bottom:0.5rem}.py-2\.5{padding-top:0.625rem;padding-bottom:0.625rem}.py-3{padding-top:0.75rem;padding-bottom:0.75rem}.py-3\.5{padding-top:0.875rem;padding-bottom:0.875rem}.py-6{padding-top:1.5rem;padding-bottom:1.5rem}.pb-2{padding-bottom:0.5rem}.pb-3{padding-bottom:0.75rem}.pt-1{padding-top:0.25rem}.pt-4{padding-top:1rem}.text-left{text-align:left}.text-center{text-align:center}.text-right{text-align:right}.font-mono{font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace}.text-2xl{font-size:1.5rem;line-height:2rem}.text-3xl{font-size:1.875rem;line-height:2.25rem}.text-base{font-size:1rem;line-height:1.5rem}.text-lg{font-size:1.125rem;line-height:1.75rem}.text-sm{font-size:0.875rem;line-height:1.25rem}.text-xl{font-size:1.25rem;line-height:1.75rem}.text-xs{font-size:0.75rem;line-height:1rem}.font-black{font-weight:900}.font-bold{font-weight:700}.font-extrabold{font-weight:800}.font-medium{font-weight:500}.leading-relaxed{line-height:1.625}.leading-snug{line-height:1.375}.tracking-widest{letter-spacing:0.1em}.text-amber-300{--tw-text-opacity:1;color:rgb(252 211 77 / var(--tw-text-opacity, 1))}.text-amber-400{--tw-text-opacity:1;color:rgb(251 191 36 / var(--tw-text-opacity, 1))}.text-amber-600{--tw-text-opacity:1;color:rgb(217 119 6 / var(--tw-text-opacity, 1))}.text-amber-700{--tw-text-opacity:1;color:rgb(180 83 9 / var(--tw-text-opacity, 1))}.text-amber-900{--tw-text-opacity:1;color:rgb(120 53 15 / var(--tw-text-opacity, 1))}.text-blue-200{--tw-text-opacity:1;color:rgb(191 219 254 / var(--tw-text-opacity, 1))}.text-blue-400{--tw-text-opacity:1;color:rgb(96 165 250 / var(--tw-text-opacity, 1))}.text-blue-700{--tw-text-opacity:1;color:rgb(29 78 216 / var(--tw-text-opacity, 1))}.text-blue-900{--tw-text-opacity:1;color:rgb(30 58 138 / var(--tw-text-opacity, 1))}.text-emerald-400{--tw-text-opacity:1;color:rgb(52 211 153 / var(--tw-text-opacity, 1))}.text-emerald-700{--tw-text-opacity:1;color:rgb(4 120 87 / var(--tw-text-opacity, 1))}.text-emerald-800{--tw-text-opacity:1;color:rgb(6 95 70 / var(--tw-text-opacity, 1))}.text-emerald-900{--tw-text-opacity:1;color:rgb(6 78 59 / var(--tw-text-opacity, 1))}.text-purple-300{--tw-text-opacity:1;color:rgb(216 180 254 / var(--tw-text-opacity, 1))}.text-red-300{--tw-text-opacity:1;color:rgb(252 165 165 / var(--tw-text-opacity, 1))}.text-slate-200{--tw-text-opacity:1;color:rgb(226 232 240 / var(--tw-text-opacity, 1))}.text-slate-300{--tw-text-opacity:1;color:rgb(203 213 225 / var(--tw-text-opacity, 1))}.text-slate-600{--tw-text-opacity:1;color:rgb(71 85 105 / var(--tw-text-opacity, 1))}.text-slate-800{--tw-text-opacity:1;color:rgb(30 41 59 / var(--tw-text-opacity, 1))}.text-slate-900{--tw-text-opacity:1;color:rgb(15 23 42 / var(--tw-text-opacity, 1))}.text-slate-950{--tw-text-opacity:1;color:rgb(2 6 23 / var(--tw-text-opacity, 1))}.text-white{--tw-text-opacity:1;color:rgb(255 255 255 / var(--tw-text-opacity, 1))}.text-white\/80{color:rgb(255 255 255 / 0.8)}.placeholder-slate-400::placeholder{--tw-placeholder-opacity:1;color:rgb(148 163 184 / var(--tw-placeholder-opacity, 1))}.accent-emerald-600{accent-color:#059669}.opacity-0{opacity:0}.shadow{--tw-shadow:0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);--tw-shadow-colored:0 1px 3px 0 var(--tw-shadow-color), 0 1px 2px -1px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.shadow-2xl{--tw-shadow:0 25px 50px -12px rgb(0 0 0 / 0.25);--tw-shadow-colored:0 25px 50px -12px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.shadow-lg{--tw-shadow:0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);--tw-shadow-colored:0 10px 15px -3px var(--tw-shadow-color), 0 4px 6px -4px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.shadow-md{--tw-shadow:0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);--tw-shadow-colored:0 4px 6px -1px var(--tw-shadow-color), 0 2px 4px -2px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.shadow-sm{--tw-shadow:0 1px 2px 0 rgb(0 0 0 / 0.05);--tw-shadow-colored:0 1px 2px 0 var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.shadow-xl{--tw-shadow:0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);--tw-shadow-colored:0 20px 25px -5px var(--tw-shadow-color), 0 8px 10px -6px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.transition{transition-property:color, background-color, border-color, fill, stroke, opacity, box-shadow, transform, filter, -webkit-text-decoration-color, -webkit-backdrop-filter;transition-property:color, background-color, border-color, text-decoration-color, fill, stroke, opacity, box-shadow, transform, filter, backdrop-filter;transition-property:color, background-color, border-color, text-decoration-color, fill, stroke, opacity, box-shadow, transform, filter, backdrop-filter, -webkit-text-decoration-color, -webkit-backdrop-filter;transition-timing-function:cubic-bezier(0.4, 0, 0.2, 1);transition-duration:150ms}.transition-all{transition-property:all;transition-timing-function:cubic-bezier(0.4, 0, 0.2, 1);transition-duration:150ms}.duration-300{transition-duration:300ms}.hover\:bg-amber-100:hover{--tw-bg-opacity:1;background-color:rgb(254 243 199 / var(--tw-bg-opacity, 1))}.hover\:bg-amber-300:hover{--tw-bg-opacity:1;background-color:rgb(252 211 77 / var(--tw-bg-opacity, 1))}.hover\:bg-blue-100:hover{--tw-bg-opacity:1;background-color:rgb(219 234 254 / var(--tw-bg-opacity, 1))}.hover\:bg-blue-800:hover{--tw-bg-opacity:1;background-color:rgb(30 64 175 / var(--tw-bg-opacity, 1))}.hover\:bg-emerald-700:hover{--tw-bg-opacity:1;background-color:rgb(4 120 87 / var(--tw-bg-opacity, 1))}.hover\:bg-emerald-800:hover{--tw-bg-opacity:1;background-color:rgb(6 95 70 / var(--tw-bg-opacity, 1))}.hover\:bg-indigo-700:hover{--tw-bg-opacity:1;background-color:rgb(67 56 202 / var(--tw-bg-opacity, 1))}.hover\:bg-slate-100:hover{--tw-bg-opacity:1;background-color:rgb(241 245 249 / var(--tw-bg-opacity, 1))}.hover\:bg-slate-200:hover{--tw-bg-opacity:1;background-color:rgb(226 232 240 / var(--tw-bg-opacity, 1))}.hover\:bg-slate-700:hover{--tw-bg-opacity:1;background-color:rgb(51 65 85 / var(--tw-bg-opacity, 1))}.hover\:bg-slate-800:hover{--tw-bg-opacity:1;background-color:rgb(30 41 59 / var(--tw-bg-opacity, 1))}.hover\:bg-white\/25:hover{background-color:rgb(255 255 255 / 0.25)}.focus\:border-amber-400:focus{--tw-border-opacity:1;border-color:rgb(251 191 36 / var(--tw-border-opacity, 1))}.focus\:border-blue-600:focus{--tw-border-opacity:1;border-color:rgb(37 99 235 / var(--tw-border-opacity, 1))}.focus\:outline-none:focus{outline:2px solid transparent;outline-offset:2px}.disabled\:opacity-40:disabled{opacity:0.4}@media (min-width: 640px){.sm\:w-64{width:16rem}.sm\:grid-cols-2{grid-template-columns:repeat(2, minmax(0, 1fr))}.sm\:grid-cols-3{grid-template-columns:repeat(3, minmax(0, 1fr))}.sm\:grid-cols-4{grid-template-columns:repeat(4, minmax(0, 1fr))}.sm\:p-7{padding:1.75rem}.sm\:p-8{padding:2rem}.sm\:p-9{padding:2.25rem}.sm\:text-4xl{font-size:2.25rem;line-height:2.5rem}.sm\:text-base{font-size:1rem;line-height:1.5rem}.sm\:text-lg{font-size:1.125rem;line-height:1.75rem}.sm\:text-sm{font-size:0.875rem;line-height:1.25rem}}@media (min-width: 768px){.md\:grid-cols-2{grid-template-columns:repeat(2, minmax(0, 1fr))}}@media (min-width: 1024px){.lg\:col-span-5{grid-column:span 5 / span 5}.lg\:col-span-7{grid-column:span 7 / span 7}.lg\:grid-cols-12{grid-template-columns:repeat(12, minmax(0, 1fr))}.lg\:grid-cols-3{grid-template-columns:repeat(3, minmax(0, 1fr))}}</style></head>
 <body class="min-h-screen flex flex-col bg-slate-100 text-slate-900">
 
-    <!-- ==================== TOP NAVIGATION HEADER ==================== -->
+    <!-- ==================== HEADER ==================== -->
     <header class="sticky top-0 z-50 bg-white border-b-2 border-slate-200 shadow-md">
-        <div class="max-w-7xl mx-auto px-4 py-3.5 flex flex-wrap items-center justify-between gap-4">
-            <!-- Brand Identity -->
-            <div onclick="switchView('home')" class="flex items-center gap-3.5 cursor-pointer">
-                <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-700 via-indigo-700 to-slate-900 text-white flex items-center justify-center font-bold text-3xl math-font shadow-lg">
-                    π
-                </div>
+        <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div onclick="switchView('home')" class="flex items-center gap-3 cursor-pointer">
+                <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-blue-700 via-indigo-700 to-slate-900 text-white flex items-center justify-center font-bold text-3xl math-font shadow-lg">π</div>
                 <div>
-                    <h1 class="text-lg sm:text-xl font-black text-slate-950 tracking-tight">
-                        مستر ناصر محمد إبراهيم - Mr. Nasser
-                    </h1>
-                    <p class="text-xs sm:text-sm text-slate-700 font-bold flex items-center gap-2.5 flex-wrap mt-0.5">
-                        <span class="text-blue-700">منصة التفوق في الرياضيات</span>
+                    <h1 class="text-base sm:text-lg font-black text-slate-950">مستر ناصر محمد إبراهيم - Mr. Nasser</h1>
+                    <p class="text-xs text-slate-600 font-bold flex items-center gap-2 flex-wrap">
+                        <span class="text-blue-700">الإصدار المحدث 2026</span>
                         <span>•</span>
                         <span dir="ltr" class="text-emerald-700 font-extrabold"><i class="fa-brands fa-whatsapp"></i> 01018464688</span>
-                        <span class="hidden md:inline">•</span>
-                        <span dir="ltr" class="hidden md:inline text-slate-800 font-bold"><i class="fa-regular fa-envelope text-blue-700"></i> mrnasser66@gmail.com</span>
                     </p>
                 </div>
             </div>
 
-            <!-- Navigation Tabs -->
             <nav class="flex items-center gap-2 flex-wrap">
-                <button onclick="switchView('home')" id="nav-home" class="nav-pill active px-4 py-2.5 rounded-xl text-sm font-extrabold transition flex items-center gap-2 border border-slate-300">
-                    <i class="fa-solid fa-house"></i>
-                    <span>المكتبة والمحاضرات</span>
+                <button onclick="switchView('home')" id="nav-home" class="nav-pill active px-3.5 py-2 rounded-xl text-xs sm:text-sm font-extrabold transition flex items-center gap-1.5 border border-slate-300">
+                    <i class="fa-solid fa-house"></i> <span>المحاضرات</span>
                 </button>
-                <button onclick="switchView('redeem')" id="nav-redeem" class="nav-pill px-4 py-2.5 rounded-xl text-sm font-extrabold bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 transition flex items-center gap-2">
-                    <i class="fa-solid fa-key text-amber-600"></i>
-                    <span>تفعيل كود مدفوع</span>
+                <button onclick="switchView('redeem')" id="nav-redeem" class="nav-pill px-3.5 py-2 rounded-xl text-xs sm:text-sm font-extrabold bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-key text-amber-600"></i> <span>تفعيل كود رقمي</span>
                 </button>
-                <button onclick="openInstallAppGuide()" id="install-app-btn" class="px-4 py-2.5 rounded-xl text-sm font-extrabold bg-emerald-600 hover:bg-emerald-700 text-white transition flex items-center gap-2 shadow">
-                    <i class="fa-solid fa-mobile-screen-button"></i>
-                    <span>تثبيت على الهاتف</span>
+                <button onclick="forceAppUpdate()" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-extrabold bg-indigo-600 hover:bg-indigo-700 text-white transition flex items-center gap-1.5 shadow" title="مسح الكاش وتحديث المنصة لأحدث إصدار">
+                    <i class="fa-solid fa-rotate"></i> <span>تحديث الإصدار</span>
                 </button>
-                <button onclick="forceAppHardRefresh()" title="تحديث المنصة لأحدث إصدار ومسح الكاش القديم" class="px-3.5 py-2.5 rounded-xl text-sm font-extrabold bg-blue-50 hover:bg-blue-100 text-blue-900 border border-blue-300 transition flex items-center gap-1.5">
-                    <i class="fa-solid fa-arrows-rotate"></i>
-                    <span class="hidden sm:inline">تحديث الإصدار</span>
+                <button onclick="downloadThisFileAsIndex()" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-extrabold bg-emerald-600 hover:bg-emerald-700 text-white transition flex items-center gap-1.5 shadow" title="تحميل ملف index.html جاهز لرفعه على GitHub">
+                    <i class="fa-solid fa-download"></i> <span>تحميل index.html</span>
                 </button>
-                <button onclick="openTeacherLogin()" id="nav-admin" class="nav-pill px-4 py-2.5 rounded-xl text-sm font-extrabold bg-slate-900 text-white hover:bg-slate-800 transition flex items-center gap-2 shadow">
-                    <i class="fa-solid fa-chalkboard-user text-amber-400"></i>
-                    <span>لوحة المعلم</span>
+                <button onclick="openTeacherLogin()" id="nav-admin" class="nav-pill px-3.5 py-2 rounded-xl text-xs sm:text-sm font-extrabold bg-slate-900 text-white hover:bg-slate-800 transition flex items-center gap-1.5 shadow">
+                    <i class="fa-solid fa-chalkboard-user text-amber-400"></i> <span>لوحة المعلم</span>
                 </button>
             </nav>
         </div>
     </header>
 
-    <!-- ==================== MAIN CONTENT CONTAINER ==================== -->
-    <main class="flex-1 max-w-7xl w-full mx-auto px-4 py-7">
+    <!-- ==================== MAIN ==================== -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 py-6">
 
-        <!-- ==================== VIEW 1: STUDENT HOME & COURSES ==================== -->
-        <div id="view-home" class="space-y-8">
-            <section class="rounded-3xl bg-slate-950 text-white p-6 sm:p-10 shadow-2xl border border-slate-800">
-                <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-                    <div class="lg:col-span-7 space-y-5">
-                        <span class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-blue-600/30 border border-blue-400/50 text-blue-200 text-sm font-extrabold">
-                            <i class="fa-solid fa-graduation-cap text-amber-400"></i> منصة الرياضيات المتكاملة للمرحلة الثانوية
+        <!-- VIEW 1: HOME -->
+        <div id="view-home" class="space-y-7">
+            <section class="rounded-3xl bg-slate-950 text-white p-6 sm:p-9 shadow-2xl border border-slate-800">
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-7 items-center">
+                    <div class="lg:col-span-7 space-y-4">
+                        <span class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-blue-600/30 border border-blue-400/50 text-blue-200 text-xs sm:text-sm font-extrabold">
+                            <i class="fa-solid fa-graduation-cap text-amber-400"></i> منصة الرياضيات للمرحلة الثانوية • نسخة 2026 المحدثة
                         </span>
-                        <h2 class="text-3xl sm:text-4xl lg:text-5xl font-black leading-snug text-white">
+                        <h2 class="text-2xl sm:text-4xl font-black leading-snug text-white">
                             افهم الرياضيات ببساطة وتفوّق مع
                             <span class="text-amber-400 block mt-1">مستر ناصر محمد إبراهيم</span>
                         </h2>
-                        <p class="text-base sm:text-lg text-slate-200 leading-relaxed font-medium">
-                            شروحات فيديو عالية الدقة، ملازم <strong class="text-white">PDF</strong> منظمة للطباعة، واختبارات إلكترونية تفاعلية بالتصحيح الفوري لجميع صفوف المرحلة الثانوية بنظام الأكواد المدفوعة.
+                        <p class="text-sm sm:text-base text-slate-200 leading-relaxed font-medium">
+                            شروحات فيديو مستقرة عالية الدقة، ملازم PDF، واختبارات إلكترونية بالتصحيح الفوري، مع محاضرات مجانية وأكواد تفعيل رقمية سهلة.
                         </p>
-
-                        <div class="flex flex-wrap gap-3.5 pt-2">
-                            <button onclick="switchView('redeem')" class="px-6 py-3.5 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-base shadow-lg transition flex items-center gap-2">
-                                <i class="fa-solid fa-ticket"></i> لديّ كود تفعيل محاضرة
-                            </button>
-                            <a href="https://wa.me/201018464688?text=السلام%20عليكم%20مستر%20ناصر،%20أريد%20حجز%20كود%20اشتراك%20في%20المنصة" target="_blank" rel="noopener"
-                               class="px-6 py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-base shadow-lg transition flex items-center gap-2">
-                                <i class="fa-brands fa-whatsapp text-xl"></i> احجز كودك عبر واتساب
-                            </a>
-                        </div>
-
-                        <div class="pt-2 max-w-md">
-                            <label class="block text-sm text-slate-200 font-bold mb-1.5">اكتب اسمك ثلاثياً ليظهر على شهادتك وملفك:</label>
-                            <input type="text" id="student-name-input" onchange="saveStudentName(this.value)" placeholder="مثال: أحمد محمود علي"
-                                class="w-full px-4 py-3 rounded-xl bg-slate-900 border-2 border-slate-700 text-white text-base font-bold placeholder-slate-400 focus:outline-none focus:border-amber-400">
+                        <div class="pt-1 max-w-md">
+                            <label class="block text-xs text-slate-300 font-bold mb-1">اسم الطالب ثلاثياً:</label>
+                            <input type="text" id="student-name-input" onchange="saveStudentName(this.value)" placeholder="مثال: أحمد محمود علي" class="w-full px-4 py-2.5 rounded-xl bg-slate-900 border-2 border-slate-700 text-white text-sm font-bold placeholder-slate-400 focus:outline-none focus:border-amber-400">
                         </div>
                     </div>
 
-                    <!-- Teacher Card & Payment Info -->
                     <div class="lg:col-span-5">
-                        <div class="bg-slate-900 border-2 border-slate-700 rounded-3xl overflow-hidden shadow-2xl">
-                            <div class="relative w-full aspect-square max-h-[320px] bg-slate-950 overflow-hidden">
-                                <img id="hero-teacher-cover" src="الرياضيات MR.NASSER .jpg"
-                                    onerror="this.onerror=null; this.src='https://placehold.co/800x800/0f172a/fbbf24?text=MR.NASSER+%D8%A7%D9%84%D8%B1%D9%8A%D8%A7%D8%B6%D9%8A%D8%A7%D8%AA';"
-                                    alt="مستر ناصر محمد إبراهيم - الرياضيات MR.NASSER"
-                                    class="w-full h-full object-cover object-top">
-                                <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950 via-slate-950/90 to-transparent p-4 pt-12 flex items-end justify-between flex-wrap gap-2">
-                                    <div>
-                                        <h3 class="text-xl font-black text-white">أ / ناصر محمد إبراهيم</h3>
-                                        <p class="text-sm text-amber-400 font-extrabold">كبير معلمي الرياضيات</p>
-                                    </div>
-                                    <a href="mailto:mrnasser66@gmail.com" dir="ltr" class="px-3 py-1 rounded-lg bg-slate-800 border border-slate-600 text-xs text-blue-200 hover:text-white font-mono font-bold">
-                                        mrnasser66@gmail.com
-                                    </a>
+                        <div class="bg-slate-900 border-2 border-slate-700 rounded-3xl p-5 space-y-4">
+                            <div class="grid grid-cols-3 gap-2.5 text-center">
+                                <div class="p-3 rounded-2xl bg-slate-800 border border-slate-700">
+                                    <div id="stat-courses-count" class="text-2xl font-black text-blue-400">0</div>
+                                    <div class="text-xs text-slate-200 font-bold">محاضرة</div>
+                                </div>
+                                <div class="p-3 rounded-2xl bg-slate-800 border border-slate-700">
+                                    <div id="stat-exams-count" class="text-2xl font-black text-emerald-400">0</div>
+                                    <div class="text-xs text-slate-200 font-bold">اختبار</div>
+                                </div>
+                                <div class="p-3 rounded-2xl bg-slate-800 border border-slate-700">
+                                    <div id="stat-unlocked-count" class="text-2xl font-black text-amber-400">0</div>
+                                    <div class="text-xs text-slate-200 font-bold">مفتوحة لك</div>
                                 </div>
                             </div>
-
-                            <div class="p-5 space-y-4">
-                                <div class="grid grid-cols-3 gap-3 text-center">
-                                    <div class="p-3 rounded-2xl bg-slate-800 border border-slate-700">
-                                        <div id="stat-courses-count" class="text-2xl font-black text-blue-400">0</div>
-                                        <div class="text-xs text-slate-200 font-bold mt-0.5">محاضرة</div>
-                                    </div>
-                                    <div class="p-3 rounded-2xl bg-slate-800 border border-slate-700">
-                                        <div id="stat-exams-count" class="text-2xl font-black text-emerald-400">0</div>
-                                        <div class="text-xs text-slate-200 font-bold mt-0.5">اختبار إلكتروني</div>
-                                    </div>
-                                    <div class="p-3 rounded-2xl bg-slate-800 border border-slate-700">
-                                        <div id="stat-unlocked-count" class="text-2xl font-black text-amber-400">0</div>
-                                        <div class="text-xs text-slate-200 font-bold mt-0.5">مفعّلة لك</div>
-                                    </div>
+                            <div class="p-3.5 rounded-2xl bg-slate-800 border border-blue-400/40 space-y-2 text-xs">
+                                <div class="font-black text-amber-300">التحويل الإلكتروني لشراء الأكواد:</div>
+                                <div class="flex items-center justify-between bg-slate-950 px-3 py-2 rounded-xl border border-purple-400/50">
+                                    <span class="text-purple-300 font-bold">InstaPay</span>
+                                    <span class="font-mono font-black text-white text-sm" dir="ltr">01018464688</span>
+                                    <button onclick="copyText('01018464688')" class="px-2.5 py-1 rounded-lg bg-purple-600 text-white font-extrabold">نسخ</button>
                                 </div>
-
-                                <div class="p-4 rounded-2xl bg-slate-800 border border-blue-400/40 space-y-2.5">
-                                    <div class="text-sm font-black text-amber-300 flex items-center gap-2">
-                                        <i class="fa-solid fa-wallet"></i> التحويل الإلكتروني لشراء الأكواد:
-                                    </div>
-                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                                        <div class="flex items-center justify-between bg-slate-950 px-3 py-2.5 rounded-xl border border-purple-400/50">
-                                            <div>
-                                                <div class="text-xs text-purple-300 font-extrabold">إنستا باي InstaPay</div>
-                                                <div class="font-mono font-black text-white text-base" dir="ltr">01018464688</div>
-                                            </div>
-                                            <button onclick="copyCodeText('01018464688')" class="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-extrabold">نسخ</button>
-                                        </div>
-                                        <div class="flex items-center justify-between bg-slate-950 px-3 py-2.5 rounded-xl border border-red-400/50">
-                                            <div>
-                                                <div class="text-xs text-red-300 font-extrabold">فودافون كاش</div>
-                                                <div class="font-mono font-black text-white text-base" dir="ltr">01098834244</div>
-                                            </div>
-                                            <button onclick="copyCodeText('01098834244')" class="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-extrabold">نسخ</button>
-                                        </div>
-                                    </div>
+                                <div class="flex items-center justify-between bg-slate-950 px-3 py-2 rounded-xl border border-red-400/50">
+                                    <span class="text-red-300 font-bold">فودافون كاش</span>
+                                    <span class="font-mono font-black text-white text-sm" dir="ltr">01098834244</span>
+                                    <button onclick="copyText('01098834244')" class="px-2.5 py-1 rounded-lg bg-red-600 text-white font-extrabold">نسخ</button>
                                 </div>
                             </div>
                         </div>
@@ -200,554 +905,259 @@
                 </div>
             </section>
 
-            <!-- Grade Filter Bar -->
-            <section class="flex flex-wrap items-center justify-between gap-4 bg-white p-4 rounded-2xl border-2 border-slate-200 shadow-sm">
+            <!-- Grade Filter -->
+            <section class="flex flex-wrap items-center justify-between gap-3 bg-white p-3.5 rounded-2xl border-2 border-slate-200 shadow-sm">
                 <div class="flex items-center gap-2 flex-wrap">
-                    <button onclick="filterGrade('all')" class="grade-filter-btn active px-4 py-2 rounded-xl text-sm font-extrabold bg-blue-700 text-white">جميع الصفوف</button>
-                    <button onclick="filterGrade('الصف الثالث الثانوي')" class="grade-filter-btn px-4 py-2 rounded-xl text-sm font-extrabold bg-slate-100 text-slate-800 hover:bg-blue-100">الصف الثالث الثانوي</button>
-                    <button onclick="filterGrade('الصف الثاني الثانوي')" class="grade-filter-btn px-4 py-2 rounded-xl text-sm font-extrabold bg-slate-100 text-slate-800 hover:bg-blue-100">الصف الثاني الثانوي</button>
-                    <button onclick="filterGrade('الصف الأول الثانوي')" class="grade-filter-btn px-4 py-2 rounded-xl text-sm font-extrabold bg-slate-100 text-slate-800 hover:bg-blue-100">الصف الأول الثانوي</button>
+                    <button onclick="filterGrade('all')" class="grade-filter-btn active px-3.5 py-2 rounded-xl text-xs sm:text-sm font-extrabold bg-blue-700 text-white">جميع الصفوف</button>
+                    <button onclick="filterGrade('الصف الثالث الثانوي')" class="grade-filter-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-extrabold bg-slate-100 text-slate-800 hover:bg-blue-100">الصف الثالث الثانوي</button>
+                    <button onclick="filterGrade('الصف الثاني الثانوي')" class="grade-filter-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-extrabold bg-slate-100 text-slate-800 hover:bg-blue-100">الصف الثاني الثانوي</button>
+                    <button onclick="filterGrade('الصف الأول الثانوي')" class="grade-filter-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-extrabold bg-slate-100 text-slate-800 hover:bg-blue-100">الصف الأول الثانوي</button>
                 </div>
-                <div class="relative w-full sm:w-72">
-                    <i class="fa-solid fa-magnifying-glass absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-500 text-sm"></i>
-                    <input type="text" id="course-search" oninput="renderCoursesGrid()" placeholder="ابحث عن درس أو فرع رياضيات..."
-                        class="w-full pr-10 pl-4 py-2.5 rounded-xl bg-slate-50 border-2 border-slate-300 text-sm font-bold text-slate-900 focus:outline-none focus:border-blue-600">
-                </div>
+                <input type="text" id="course-search" oninput="renderCoursesGrid()" placeholder="ابحث عن درس..." class="w-full sm:w-64 px-4 py-2 rounded-xl bg-slate-50 border-2 border-slate-300 text-sm font-bold focus:outline-none focus:border-blue-600">
             </section>
 
-            <!-- Courses Grid -->
             <section id="courses-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"></section>
         </div>
 
-        <!-- ==================== VIEW 2: REDEEM PAID ACCESS CODE ==================== -->
-        <div id="view-redeem" class="hidden max-w-2xl mx-auto bg-white rounded-3xl p-6 sm:p-9 shadow-xl border-2 border-slate-200 space-y-6">
-            <div class="text-center space-y-2">
-                <div class="w-16 h-16 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center text-3xl mx-auto shadow-inner">
+        <!-- VIEW 2: REDEEM NUMERIC CODE -->
+        <div id="view-redeem" class="hidden max-w-xl mx-auto bg-white rounded-3xl p-6 sm:p-8 shadow-xl border-2 border-slate-200 space-y-5">
+            <div class="text-center space-y-1.5">
+                <div class="w-14 h-14 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center text-2xl mx-auto">
                     <i class="fa-solid fa-key"></i>
                 </div>
-                <h2 class="text-2xl sm:text-3xl font-black text-slate-950">تفعيل كود المحاضرة المدفوع</h2>
-                <p class="text-base text-slate-700 font-medium">أدخل الكود لفتح الفيديو والملزمة والاختبار الإلكتروني فوراً</p>
+                <h2 class="text-2xl font-black text-slate-950">تفعيل الكود الرقمي (8 أرقام)</h2>
+                <p class="text-sm text-slate-600 font-bold">أدخل الكود المكوّن من أرقام فقط لفتح المحاضرة فوراً</p>
             </div>
-
             <div class="space-y-4">
                 <div>
-                    <label class="block text-sm font-extrabold text-slate-800 mb-1.5">اختر المحاضرة المراد تفعيلها:</label>
-                    <select id="redeem-course-select" class="w-full p-3.5 rounded-xl bg-slate-50 border-2 border-slate-300 text-base font-extrabold text-slate-900 focus:outline-none focus:border-blue-600"></select>
+                    <label class="block text-sm font-extrabold text-slate-800 mb-1">اختر المحاضرة:</label>
+                    <select id="redeem-course-select" class="w-full p-3 rounded-xl bg-slate-50 border-2 border-slate-300 text-sm font-extrabold"></select>
                 </div>
-
                 <div>
-                    <label class="block text-sm font-extrabold text-slate-800 mb-1.5">أدخل الكود الرقمي (أرقام فقط):</label>
-                    <input type="text" inputmode="numeric" pattern="[0-9]*" id="redeem-code-input" dir="ltr" placeholder="مثال: 48291053"
-                        oninput="this.value = this.value.replace(/[^0-9]/g, '')"
-                        class="w-full p-4 rounded-xl bg-slate-50 border-2 border-blue-400 text-center font-mono text-2xl font-black tracking-[0.25em] text-slate-950 focus:outline-none focus:ring-4 ring-blue-500/20">
+                    <label class="block text-sm font-extrabold text-slate-800 mb-1">الكود الرقمي (أرقام فقط):</label>
+                    <input type="text" id="redeem-code-input" inputmode="numeric" maxlength="10" dir="ltr" placeholder="48291053" class="w-full p-4 rounded-xl bg-slate-50 border-2 border-blue-400 text-center font-mono text-2xl font-black tracking-widest text-slate-950 focus:outline-none">
                 </div>
-
-                <button onclick="redeemAccessCode()" class="w-full py-4 rounded-2xl bg-blue-700 hover:bg-blue-800 text-white font-black text-lg shadow-lg transition flex items-center justify-center gap-2">
-                    <i class="fa-solid fa-unlock-keyhole"></i> تفعيل الكود وفتح المحاضرة الآن
+                <button onclick="redeemAccessCode()" class="w-full py-3.5 rounded-2xl bg-blue-700 hover:bg-blue-800 text-white font-black text-base shadow-lg">
+                    <i class="fa-solid fa-unlock-keyhole ml-1"></i> تفعيل وفتح المحاضرة الآن
                 </button>
             </div>
-
-            <!-- Sample Demo Codes Helper -->
             <div class="p-4 rounded-2xl bg-slate-100 border border-slate-300 space-y-2">
-                <div class="text-sm font-black text-slate-900"><i class="fa-solid fa-circle-info text-blue-700 ml-1"></i> أكواد تجريبية جاهزة للتجربة (اضغط على الكود لنسخه وتعبئته):</div>
+                <div class="text-xs font-black text-slate-800">أكواد رقمية تجريبية جاهزة للتجربة:</div>
                 <div id="demo-codes-list" class="flex flex-wrap gap-2"></div>
             </div>
         </div>
 
-        <!-- ==================== VIEW 3: COURSE LESSON PLAYER, PDF & EXAM ==================== -->
-        <div id="view-lesson" class="hidden space-y-6">
+        <!-- VIEW 3: LESSON PLAYER -->
+        <div id="view-lesson" class="hidden space-y-5">
             <div class="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-2xl border-2 border-slate-200 shadow-sm">
-                <button onclick="switchView('home')" class="px-4 py-2.5 rounded-xl bg-slate-100 border border-slate-300 hover:bg-slate-200 text-sm font-extrabold flex items-center gap-2 text-slate-900">
-                    <i class="fa-solid fa-arrow-right"></i> العودة للمحاضرات
+                <button onclick="switchView('home')" class="px-4 py-2 rounded-xl bg-slate-100 border border-slate-300 hover:bg-slate-200 text-sm font-extrabold">
+                    <i class="fa-solid fa-arrow-right ml-1"></i> العودة للمحاضرات
                 </button>
                 <div class="text-left">
-                    <span id="lesson-grade-badge" class="px-3 py-1 rounded-full bg-blue-100 text-blue-900 text-xs font-extrabold"></span>
-                    <h2 id="lesson-title-heading" class="text-xl font-black text-slate-950 mt-1"></h2>
+                    <span id="lesson-grade-badge" class="px-3 py-0.5 rounded-full bg-blue-100 text-blue-900 text-xs font-extrabold"></span>
+                    <h2 id="lesson-title-heading" class="text-lg font-black text-slate-950 mt-0.5"></h2>
                 </div>
             </div>
 
-            <!-- Lesson Sub-Tabs -->
-            <div class="grid grid-cols-3 gap-3 bg-white p-2.5 rounded-2xl border-2 border-slate-200 shadow-sm">
-                <button onclick="switchLessonTab('video')" id="ltab-video" class="py-3 rounded-xl text-sm sm:text-base font-black bg-blue-700 text-white flex items-center justify-center gap-2">
-                    <i class="fa-solid fa-circle-play"></i> <span>فيديو الشرح</span>
-                </button>
-                <button onclick="switchLessonTab('pdf')" id="ltab-pdf" class="py-3 rounded-xl text-sm sm:text-base font-black text-slate-800 hover:bg-slate-100 flex items-center justify-center gap-2">
-                    <i class="fa-solid fa-file-pdf text-rose-600"></i> <span>الملزمة والملفات</span>
-                </button>
-                <button onclick="switchLessonTab('exam')" id="ltab-exam" class="py-3 rounded-xl text-sm sm:text-base font-black text-slate-800 hover:bg-slate-100 flex items-center justify-center gap-2">
-                    <i class="fa-solid fa-file-pen text-emerald-600"></i> <span>الاختبار الإلكتروني</span>
-                </button>
+            <div class="grid grid-cols-3 gap-2.5 bg-white p-2 rounded-2xl border-2 border-slate-200 shadow-sm">
+                <button onclick="switchLessonTab('video')" id="ltab-video" class="py-2.5 rounded-xl text-sm font-black bg-blue-700 text-white">فيديو الشرح</button>
+                <button onclick="switchLessonTab('pdf')" id="ltab-pdf" class="py-2.5 rounded-xl text-sm font-black text-slate-800 hover:bg-slate-100">الملزمة PDF</button>
+                <button onclick="switchLessonTab('exam')" id="ltab-exam" class="py-2.5 rounded-xl text-sm font-black text-slate-800 hover:bg-slate-100">الاختبار الإلكتروني</button>
             </div>
 
-            <!-- TAB 1: PROTECTED VIDEO PLAYER -->
+            <!-- Video Tab -->
             <div id="lpanel-video" class="bg-slate-950 rounded-3xl overflow-hidden shadow-2xl border-2 border-slate-800">
-                <div class="relative aspect-video w-full bg-black flex items-center justify-center">
+                <div class="relative aspect-video w-full bg-black">
                     <div id="video-player-container" class="w-full h-full"></div>
-                    <div id="video-watermark-overlay" class="video-watermark pointer-events-none absolute z-20 px-3.5 py-1.5 rounded-lg bg-black/60 text-white/80 text-xs font-mono font-bold border border-white/20">
-                        طالب: زائر • مستر ناصر 01018464688
+                    <div id="video-watermark-overlay" class="video-watermark pointer-events-none absolute z-20 px-3 py-1 rounded-lg bg-black/60 text-white/80 text-xs font-mono font-bold border border-white/20">
+                        مستر ناصر • 01018464688
                     </div>
                 </div>
-                <div class="p-5 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-3">
+                <div class="p-4 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-3">
                     <div>
-                        <h3 id="video-desc-title" class="font-extrabold text-lg"></h3>
-                        <p id="video-desc-body" class="text-sm text-slate-300 mt-0.5"></p>
+                        <h3 id="video-desc-title" class="font-extrabold text-base"></h3>
+                        <p id="video-desc-body" class="text-xs text-slate-300 mt-0.5"></p>
                     </div>
-                    <span class="px-3.5 py-1.5 rounded-xl bg-emerald-500/20 text-emerald-300 text-xs font-extrabold border border-emerald-500/30">
-                        <i class="fa-solid fa-shield-halved ml-1"></i> محمي بحقوق مستر ناصر محمد إبراهيم
-                    </span>
+                    <a id="external-video-btn" href="#" target="_blank" rel="noopener" class="hidden px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black">
+                        <i class="fa-solid fa-arrow-up-right-from-square ml-1"></i> فتح الفيديو في نافذة مستقلة
+                    </a>
                 </div>
             </div>
 
-            <!-- TAB 2: PDF HANDOUTS & FILES -->
-            <div id="lpanel-pdf" class="hidden bg-white rounded-3xl p-6 shadow-md border-2 border-slate-200 space-y-4">
-                <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b-2 border-slate-100">
-                    <div>
-                        <h3 class="font-black text-xl text-slate-950">ملزمة المحاضرة والتمارين (PDF)</h3>
-                        <p id="pdf-file-label" class="text-sm text-slate-700 font-bold mt-0.5"></p>
-                    </div>
-                    <a id="pdf-download-link" href="#" download="ملزمة-مستر-ناصر.pdf" class="px-5 py-3 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-sm font-extrabold flex items-center gap-2 shadow">
-                        <i class="fa-solid fa-download"></i> تحميل الملزمة PDF
-                    </a>
+            <!-- PDF Tab -->
+            <div id="lpanel-pdf" class="hidden bg-white rounded-3xl p-5 shadow-md border-2 border-slate-200 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <h3 id="pdf-file-label" class="font-black text-lg text-slate-950"></h3>
+                    <a id="pdf-download-link" href="#" download="" class="px-4 py-2 rounded-xl bg-rose-700 text-white text-xs font-extrabold">تحميل PDF</a>
                 </div>
                 <div id="pdf-viewer-box" class="w-full h-[500px] rounded-2xl overflow-hidden border-2 border-slate-300 bg-slate-50 flex items-center justify-center"></div>
             </div>
 
-            <!-- TAB 3: INTERACTIVE ELECTRONIC EXAM -->
-            <div id="lpanel-exam" class="hidden bg-white rounded-3xl p-6 sm:p-8 shadow-md border-2 border-slate-200 space-y-6">
-                <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b-2 border-slate-100">
-                    <div>
-                        <h3 class="font-black text-xl text-slate-950">الاختبار الإلكتروني التفاعلي</h3>
-                        <p class="text-sm text-slate-700 font-bold mt-0.5">اختر الإجابة الصحيحة لكل سؤال ثم اضغط «تسليم الاختبار»</p>
-                    </div>
-                    <span id="exam-questions-badge" class="px-4 py-1.5 rounded-full bg-emerald-100 text-emerald-900 text-sm font-extrabold"></span>
+            <!-- Exam Tab -->
+            <div id="lpanel-exam" class="hidden bg-white rounded-3xl p-5 sm:p-7 shadow-md border-2 border-slate-200 space-y-5">
+                <div class="flex items-center justify-between border-b pb-3">
+                    <h3 class="font-black text-lg text-slate-950">الاختبار الإلكتروني التفاعلي</h3>
+                    <span id="exam-questions-badge" class="px-3 py-1 rounded-full bg-emerald-100 text-emerald-900 text-xs font-extrabold"></span>
                 </div>
-
-                <div id="exam-questions-container" class="space-y-5"></div>
-
-                <div id="exam-result-banner" class="hidden p-6 rounded-2xl border-2 text-center space-y-2"></div>
-
-                <button id="submit-exam-btn" onclick="submitStudentExam()" class="w-full py-4 rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white font-black text-lg shadow-lg transition">
-                    <i class="fa-solid fa-check-double ml-1"></i> تسليم الاختبار وعرض النتيجة فوراً
+                <div id="exam-questions-container" class="space-y-4"></div>
+                <div id="exam-result-banner" class="hidden p-5 rounded-2xl border-2 text-center space-y-1"></div>
+                <button id="submit-exam-btn" onclick="submitStudentExam()" class="w-full py-3.5 rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white font-black text-base shadow-lg">
+                    تسليم الاختبار وعرض النتيجة
                 </button>
             </div>
         </div>
 
-        <!-- ==================== VIEW 4: TEACHER ADMIN DASHBOARD ==================== -->
-        <div id="view-admin" class="hidden space-y-6">
-            <div class="bg-slate-950 text-white rounded-3xl p-6 flex flex-wrap items-center justify-between gap-4 shadow-xl border border-slate-800">
+        <!-- VIEW 4: TEACHER ADMIN -->
+        <div id="view-admin" class="hidden space-y-5">
+            <div class="bg-slate-950 text-white rounded-3xl p-5 flex flex-wrap items-center justify-between gap-3 shadow-xl">
                 <div>
-                    <h2 class="text-2xl font-black text-amber-400">لوحة تحكم مستر ناصر محمد إبراهيم</h2>
-                    <p class="text-sm text-slate-300 font-bold mt-0.5">إدارة الفيديوهات ومعاينتها، بناء الامتحانات بالذكاء الاصطناعي، التسعير، والأكواد الرقمية</p>
+                    <h2 class="text-xl font-black text-amber-400">لوحة تحكم مستر ناصر محمد إبراهيم</h2>
+                    <p class="text-xs text-slate-300 font-bold">إدارة المحاضرات، المعاينة، الأسعار، الأكواد الرقمية، والتراجع الفوري</p>
                 </div>
-                <div class="flex items-center gap-2.5 flex-wrap">
-                    <button onclick="undoLastAdminAction()" id="admin-undo-btn" disabled
-                        class="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-sm font-black flex items-center gap-2 shadow">
-                        <i class="fa-solid fa-rotate-left"></i>
-                        <span>تراجع عن آخر إجراء (<span id="undo-count-badge">0</span>)</span>
+                <div class="flex items-center gap-2 flex-wrap">
+                    <button id="undo-btn" onclick="undoLastAction()" class="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black flex items-center gap-1.5 disabled:opacity-40" disabled="">
+                        <i class="fa-solid fa-rotate-left"></i> تراجع عن آخر إجراء
                     </button>
-                    <label class="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-sm font-extrabold cursor-pointer flex items-center gap-2">
-                        <i class="fa-solid fa-image"></i>
-                        <span>تحديث صورة الواجهة</span>
-                        <input type="file" accept="image/*" onchange="updatePlatformCoverImage(event)" class="hidden">
-                    </label>
-                    <button onclick="switchView('home')" class="px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-sm font-extrabold">معاينة المنصة كطالب</button>
+                    <button onclick="switchView('home')" class="px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-extrabold">عرض المنصة</button>
                 </div>
             </div>
 
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-white p-2.5 rounded-2xl border-2 border-slate-200 shadow-sm">
-                <button onclick="switchAdminTab('upload')" id="atab-upload" class="py-3 rounded-xl text-sm font-extrabold bg-blue-700 text-white">١. المحاضرات والتسعير</button>
-                <button onclick="switchAdminTab('exam-builder')" id="atab-exam-builder" class="py-3 rounded-xl text-sm font-extrabold text-slate-800 hover:bg-slate-100">٢. امتحانات Gemini AI</button>
-                <button onclick="switchAdminTab('codes')" id="atab-codes" class="py-3 rounded-xl text-sm font-extrabold text-slate-800 hover:bg-slate-100">٣. الأكواد الرقمية</button>
-                <button onclick="switchAdminTab('results')" id="atab-results" class="py-3 rounded-xl text-sm font-extrabold text-slate-800 hover:bg-slate-100">٤. درجات الطلاب</button>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 bg-white p-2 rounded-2xl border-2 border-slate-200 shadow-sm">
+                <button onclick="switchAdminTab('upload')" id="atab-upload" class="py-2.5 rounded-xl text-xs sm:text-sm font-extrabold bg-blue-700 text-white">١. المحاضرات</button>
+                <button onclick="switchAdminTab('exam-builder')" id="atab-exam-builder" class="py-2.5 rounded-xl text-xs sm:text-sm font-extrabold text-slate-800 hover:bg-slate-100">٢. الامتحانات</button>
+                <button onclick="switchAdminTab('codes')" id="atab-codes" class="py-2.5 rounded-xl text-xs sm:text-sm font-extrabold text-slate-800 hover:bg-slate-100">٣. الأكواد الرقمية</button>
+                <button onclick="switchAdminTab('results')" id="atab-results" class="py-2.5 rounded-xl text-xs sm:text-sm font-extrabold text-slate-800 hover:bg-slate-100">٤. النتائج</button>
             </div>
 
-            <!-- ADMIN TAB 1 -->
-            <div id="apanel-upload" class="bg-white rounded-3xl p-6 sm:p-8 shadow-md border-2 border-slate-200 space-y-5">
-                <h3 class="text-xl font-black text-slate-950 border-b-2 border-slate-100 pb-3">إضافة محاضرة جديدة (فيديو + ملزمة + تحديد السعر أو مجانية)</h3>
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <!-- Admin Tab 1: Courses -->
+            <div id="apanel-upload" class="bg-white rounded-3xl p-5 sm:p-7 shadow-md border-2 border-slate-200 space-y-5">
+                <h3 class="text-lg font-black text-slate-950 border-b pb-2">إضافة محاضرة جديدة</h3>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
-                        <label class="block text-sm font-extrabold text-slate-800 mb-1.5">عنوان المحاضرة:</label>
-                        <input type="text" id="new-course-title" placeholder="مثال: المحاضرة الأولى - التفاضل والاشتقاق" class="w-full p-3.5 rounded-xl bg-slate-50 border-2 border-slate-300 text-base font-bold text-slate-900">
+                        <label class="block text-xs font-extrabold mb-1">عنوان المحاضرة:</label>
+                        <input type="text" id="new-course-title" placeholder="مثال: التفاضل - الدرس الأول" class="w-full p-3 rounded-xl bg-slate-50 border-2 border-slate-300 text-sm font-bold">
                     </div>
                     <div>
-                        <label class="block text-sm font-extrabold text-slate-800 mb-1.5">الصف الدراسي:</label>
-                        <select id="new-course-grade" class="w-full p-3.5 rounded-xl bg-slate-50 border-2 border-slate-300 text-base font-bold text-slate-900">
+                        <label class="block text-xs font-extrabold mb-1">الصف الدراسي:</label>
+                        <select id="new-course-grade" class="w-full p-3 rounded-xl bg-slate-50 border-2 border-slate-300 text-sm font-bold">
                             <option value="الصف الثالث الثانوي">الصف الثالث الثانوي</option>
                             <option value="الصف الثاني الثانوي">الصف الثاني الثانوي</option>
                             <option value="الصف الأول الثانوي">الصف الأول الثانوي</option>
                         </select>
                     </div>
                     <div>
-                        <label class="block text-sm font-extrabold text-slate-800 mb-1.5">رابط الفيديو (YouTube أو Google Drive أو رابط مباشر) أو اختر ملف فيديو:</label>
-                        <input type="text" id="new-course-video-url" dir="ltr" placeholder="https://www.youtube.com/watch?v=..." class="w-full p-3.5 rounded-xl bg-slate-50 border-2 border-slate-300 text-sm font-bold text-slate-900 mb-2">
-                        <div class="flex flex-wrap items-center gap-2">
-                            <input type="file" id="new-course-video-file" accept="video/*" class="text-xs font-bold text-slate-700">
-                            <button type="button" onclick="previewDraftMedia()" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-blue-700 text-white text-xs font-extrabold flex items-center gap-1.5">
-                                <i class="fa-solid fa-eye text-amber-400"></i> معاينة الفيديو والملزمة قبل النشر
-                            </button>
-                        </div>
+                        <label class="block text-xs font-extrabold mb-1">رابط الفيديو (YouTube أو مباشر):</label>
+                        <input type="text" id="new-course-video-url" dir="ltr" placeholder="https://www.youtube.com/watch?v=..." class="w-full p-3 rounded-xl bg-slate-50 border-2 border-slate-300 text-xs font-bold mb-2">
+                        <input type="file" id="new-course-video-file" accept="video/*" class="text-xs font-bold">
                     </div>
-                    <div>
-                        <label class="block text-sm font-extrabold text-slate-800 mb-1.5">ملزمة الشرح (ملف PDF أو صورة):</label>
-                        <input type="file" id="new-course-pdf-file" accept=".pdf,image/*" class="w-full p-3 rounded-xl bg-slate-50 border-2 border-slate-300 text-sm font-bold text-slate-800">
-                        <div class="mt-3 p-3.5 rounded-2xl bg-slate-50 border-2 border-slate-200 space-y-2.5">
-                            <label class="flex items-center gap-2.5 cursor-pointer font-black text-sm text-emerald-800">
-                                <input type="checkbox" id="new-course-is-free" onchange="toggleCourseFreePricing(this.checked)" class="w-5 h-5 accent-emerald-600">
-                                <span>جعل هذه المحاضرة مجانية بالكامل (تُفتح للطالب فوراً بدون كود)</span>
+                    <div class="space-y-2.5">
+                        <div>
+                            <label class="block text-xs font-extrabold mb-1">ملزمة الشرح (PDF):</label>
+                            <input type="file" id="new-course-pdf-file" accept=".pdf" class="w-full p-2 rounded-xl bg-slate-50 border-2 border-slate-300 text-xs font-bold">
+                        </div>
+                        <div class="flex flex-wrap items-center gap-4 pt-1">
+                            <label class="flex items-center gap-2 cursor-pointer text-xs font-black text-emerald-800 bg-emerald-50 px-3 py-2 rounded-xl border border-emerald-300">
+                                <input type="checkbox" id="new-course-is-free" onchange="togglePriceInput()" class="w-4 h-4 accent-emerald-600">
+                                مجانية بدون كود
                             </label>
-                            <div id="new-course-price-box" class="flex items-center gap-3">
-                                <label class="text-sm font-extrabold text-slate-800">ثمن المحاضرة الذي يقدره المعلم (جنيه):</label>
-                                <input type="number" id="new-course-price" value="80" min="0" class="w-32 p-2.5 rounded-xl bg-white border-2 border-blue-400 text-base font-black text-slate-950">
+                            <div id="price-input-wrap" class="flex items-center gap-2">
+                                <label class="text-xs font-extrabold">السعر (ج.م):</label>
+                                <input type="number" id="new-course-price" value="80" class="w-24 p-2 rounded-xl bg-slate-50 border-2 border-slate-300 text-sm font-black">
                             </div>
                         </div>
                     </div>
                 </div>
-                <div>
-                    <label class="block text-sm font-extrabold text-slate-800 mb-1.5">وصف محتوى المحاضرة:</label>
-                    <textarea id="new-course-desc" rows="2" placeholder="شرح القوانين الأساسية وحل مسائل امتحانات الثانوية العامة..." class="w-full p-3.5 rounded-xl bg-slate-50 border-2 border-slate-300 text-base font-bold text-slate-900"></textarea>
-                </div>
+                <textarea id="new-course-desc" rows="2" placeholder="وصف المحاضرة..." class="w-full p-3 rounded-xl bg-slate-50 border-2 border-slate-300 text-sm font-bold"></textarea>
                 <div class="flex flex-wrap gap-3">
-                    <button onclick="publishNewCourse()" class="px-7 py-3.5 rounded-2xl bg-blue-700 hover:bg-blue-800 text-white font-black text-base shadow-lg">
-                        <i class="fa-solid fa-cloud-arrow-up ml-1"></i> نشر المحاضرة على المنصة الآن
-                    </button>
-                    <button type="button" onclick="previewDraftMedia()" class="px-5 py-3.5 rounded-2xl bg-slate-200 hover:bg-slate-300 text-slate-950 font-black text-base">
-                        <i class="fa-solid fa-eye ml-1"></i> معاينة تجريبية
-                    </button>
+                    <button onclick="publishNewCourse()" class="px-6 py-3 rounded-2xl bg-blue-700 hover:bg-blue-800 text-white font-black text-sm shadow">نشر المحاضرة</button>
+                    <button onclick="previewDraftVideo()" class="px-5 py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 text-white font-extrabold text-sm">معاينة الفيديو قبل النشر</button>
                 </div>
-                <div class="pt-5 border-t-2 border-slate-100">
-                    <h4 class="font-black text-base text-slate-900 mb-3">المحاضرات المنشورة حالياً (يمكنك المعاينة، تعديل السعر أو تحويلها لمجانية، أو الحذف مع إمكانية التراجع):</h4>
-                    <div id="admin-courses-list" class="space-y-3"></div>
+                <div id="draft-preview-box" class="hidden rounded-2xl overflow-hidden border-2 border-slate-300 bg-black aspect-video max-w-xl"></div>
+
+                <div class="pt-4 border-t">
+                    <h4 class="font-black text-sm mb-3">المحاضرات المنشورة (تعديل السعر / مجانية / معاينة / حذف):</h4>
+                    <div id="admin-courses-list" class="space-y-2.5"></div>
                 </div>
             </div>
 
-            <!-- ADMIN TAB 2: GEMINI AI + MANUAL EXAM BUILDER -->
-            <div id="apanel-exam-builder" class="hidden bg-white rounded-3xl p-6 sm:p-8 shadow-md border-2 border-slate-200 space-y-6">
-                <div class="flex flex-wrap items-center justify-between gap-3 border-b-2 border-slate-100 pb-3">
-                    <h3 class="text-xl font-black text-slate-950">إنشاء اختبار إلكتروني بالذكاء الاصطناعي (Gemini AI) أو يدوياً</h3>
-                    <span class="px-3 py-1 rounded-full bg-indigo-100 text-indigo-900 text-xs font-black"><i class="fa-solid fa-sparkles ml-1"></i> مدعوم بـ Gemini</span>
+            <!-- Admin Tab 2: Exams -->
+            <div id="apanel-exam-builder" class="hidden bg-white rounded-3xl p-5 sm:p-7 shadow-md border-2 border-slate-200 space-y-4">
+                <h3 class="text-lg font-black text-slate-950 border-b pb-2">إضافة سؤال للاختبار الإلكتروني</h3>
+                <select id="exam-builder-course" class="w-full p-3 rounded-xl bg-slate-50 border-2 border-slate-300 text-sm font-bold"></select>
+                <textarea id="exam-q-text" rows="2" placeholder="نص السؤال..." class="w-full p-3 rounded-xl bg-slate-50 border-2 border-slate-300 math-font text-lg font-bold"></textarea>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <input type="text" id="exam-opt-0" placeholder="الاختيار (أ)" class="p-3 rounded-xl bg-slate-50 border-2 border-slate-300 text-sm font-bold">
+                    <input type="text" id="exam-opt-1" placeholder="الاختيار (ب)" class="p-3 rounded-xl bg-slate-50 border-2 border-slate-300 text-sm font-bold">
+                    <input type="text" id="exam-opt-2" placeholder="الاختيار (جـ)" class="p-3 rounded-xl bg-slate-50 border-2 border-slate-300 text-sm font-bold">
+                    <input type="text" id="exam-opt-3" placeholder="الاختيار (د)" class="p-3 rounded-xl bg-slate-50 border-2 border-slate-300 text-sm font-bold">
                 </div>
-
-                <div>
-                    <label class="block text-sm font-extrabold text-slate-800 mb-1.5">اختر المحاضرة لإضافة الأسئلة إليها:</label>
-                    <select id="exam-builder-course" onchange="renderAdminCourseQuestions()" class="w-full p-3.5 rounded-xl bg-slate-50 border-2 border-slate-300 text-base font-bold text-slate-900"></select>
-                </div>
-
-                <!-- Gemini AI Auto Question Generator -->
-                <div class="p-5 rounded-2xl bg-gradient-to-l from-indigo-50 via-blue-50 to-slate-50 border-2 border-indigo-200 space-y-4">
-                    <div class="flex items-center justify-between flex-wrap gap-2">
-                        <div class="font-black text-base text-indigo-950 flex items-center gap-2">
-                            <i class="fa-solid fa-wand-magic-sparkles text-indigo-600 text-lg"></i>
-                            <span>توليد أسئلة رياضيات تلقائياً بواسطة Gemini AI</span>
-                        </div>
-                        <span class="text-xs font-bold text-indigo-700">اكتب عنوان الدرس أو الصق مسائل وسيقوم جيمناي بصياغة الاختبار بالإجابات</span>
-                    </div>
-                    <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
-                        <div class="md:col-span-3">
-                            <input type="text" id="gemini-exam-topic" placeholder="مثال: اشتقاق الدوال المثلثية للصف الثالث الثانوي - أو الصق نص مسائل هنا..."
-                                class="w-full p-3.5 rounded-xl bg-white border-2 border-indigo-300 text-sm font-bold text-slate-950 focus:outline-none focus:border-indigo-600">
-                        </div>
-                        <div>
-                            <select id="gemini-exam-count" class="w-full p-3.5 rounded-xl bg-white border-2 border-indigo-300 text-sm font-black text-slate-900">
-                                <option value="3">٣ أسئلة اختياري</option>
-                                <option value="5" selected>٥ أسئلة اختياري</option>
-                                <option value="10">١٠ أسئلة اختياري</option>
-                            </select>
-                        </div>
-                    </div>
-                    <button id="gemini-gen-btn" onclick="generateExamWithGemini()" class="px-6 py-3 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white font-black text-sm shadow-md flex items-center gap-2">
-                        <i class="fa-solid fa-robot"></i> توليد الأسئلة وإضافتها للاختبار فوراً
-                    </button>
-                </div>
-
-                <!-- Manual Question Addition -->
-                <div class="space-y-4 pt-2 border-t border-slate-200">
-                    <h4 class="font-black text-base text-slate-900">أو أضف سؤالاً يدوياً:</h4>
-                    <div>
-                        <label class="block text-sm font-extrabold text-slate-800 mb-1.5">نص السؤال الرياضي:</label>
-                        <textarea id="exam-q-text" rows="2" placeholder="مثال: إذا كان د(س) = س³ - ٣س + ٥ ، فإن د'(٢) تساوي ........" class="w-full p-3.5 rounded-xl bg-slate-50 border-2 border-slate-300 math-font text-xl font-bold text-slate-950"></textarea>
-                    </div>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                        <input type="text" id="exam-opt-0" placeholder="الاختيار الأول (أ)" class="p-3.5 rounded-xl bg-slate-50 border-2 border-slate-300 text-base font-bold text-slate-900">
-                        <input type="text" id="exam-opt-1" placeholder="الاختيار الثاني (ب)" class="p-3.5 rounded-xl bg-slate-50 border-2 border-slate-300 text-base font-bold text-slate-900">
-                        <input type="text" id="exam-opt-2" placeholder="الاختيار الثالث (جـ)" class="p-3.5 rounded-xl bg-slate-50 border-2 border-slate-300 text-base font-bold text-slate-900">
-                        <input type="text" id="exam-opt-3" placeholder="الاختيار الرابع (د)" class="p-3.5 rounded-xl bg-slate-50 border-2 border-slate-300 text-base font-bold text-slate-900">
-                    </div>
-                    <div class="flex flex-wrap items-center justify-between gap-4 pt-2">
-                        <div class="flex items-center gap-2.5">
-                            <label class="text-sm font-extrabold text-slate-800">الإجابة الصحيحة:</label>
-                            <select id="exam-correct-idx" class="p-3 rounded-xl bg-emerald-50 border-2 border-emerald-400 text-emerald-950 text-sm font-black">
-                                <option value="0">الاختيار الأول (أ)</option>
-                                <option value="1">الاختيار الثاني (ب)</option>
-                                <option value="2">الاختيار الثالث (جـ)</option>
-                                <option value="3">الاختيار الرابع (د)</option>
-                            </select>
-                        </div>
-                        <button onclick="addQuestionToCourseExam()" class="px-6 py-3.5 rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white font-black text-base shadow">
-                            <i class="fa-solid fa-plus ml-1"></i> حفظ السؤال في الاختبار
-                        </button>
-                    </div>
-                </div>
-
-                <!-- Current Questions List with Delete + Undo -->
-                <div class="pt-4 border-t-2 border-slate-100 space-y-3">
-                    <h4 class="font-black text-base text-slate-900">الأسئلة الحالية في هذه المحاضرة:</h4>
-                    <div id="admin-course-questions-list" class="space-y-2.5"></div>
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <select id="exam-correct-idx" class="p-2.5 rounded-xl bg-emerald-50 border-2 border-emerald-400 text-xs font-black">
+                        <option value="0">الصحيح: (أ)</option>
+                        <option value="1">الصحيح: (ب)</option>
+                        <option value="2">الصحيح: (جـ)</option>
+                        <option value="3">الصحيح: (د)</option>
+                    </select>
+                    <button onclick="addQuestionToCourseExam()" class="px-6 py-2.5 rounded-xl bg-emerald-700 text-white font-black text-sm">حفظ السؤال</button>
                 </div>
             </div>
 
-            <!-- ADMIN TAB 3 -->
-            <div id="apanel-codes" class="hidden bg-white rounded-3xl p-6 sm:p-8 shadow-md border-2 border-slate-200 space-y-5">
-                <div class="flex flex-wrap items-center justify-between gap-3 border-b-2 border-slate-100 pb-4">
-                    <div>
-                        <h3 class="text-xl font-black text-slate-950">مولد الأكواد الرقمية (أرقام فقط سهلة الإدخال)</h3>
-                        <p class="text-sm text-slate-700 font-bold mt-0.5">يولّد أكواداً من 8 أرقام فقط لكل محاضرة مدفوعة لسهولة إدخالها من الطالب على الهاتف</p>
-                    </div>
-                    <button onclick="exportCodesCSV()" class="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-extrabold flex items-center gap-2">
-                        <i class="fa-solid fa-file-csv text-emerald-400"></i> تصدير Excel / CSV
-                    </button>
+            <!-- Admin Tab 3: Numeric Codes -->
+            <div id="apanel-codes" class="hidden bg-white rounded-3xl p-5 sm:p-7 shadow-md border-2 border-slate-200 space-y-4">
+                <h3 class="text-lg font-black text-slate-950 border-b pb-2">توليد أكواد رقمية فقط (8 أرقام)</h3>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-100 p-4 rounded-2xl">
+                    <select id="code-gen-course" class="p-2.5 rounded-xl bg-white border-2 border-slate-300 text-xs font-bold"></select>
+                    <input type="number" id="code-gen-count" value="10" min="1" max="100" class="p-2.5 rounded-xl bg-white border-2 border-slate-300 text-sm font-black">
+                    <button onclick="generateNumericCodes()" class="py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-sm">توليد أكواد رقمية</button>
                 </div>
-
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end bg-slate-100 p-5 rounded-2xl border border-slate-300">
-                    <div>
-                        <label class="block text-sm font-extrabold text-slate-800 mb-1.5">اختر المحاضرة:</label>
-                        <select id="code-gen-course" class="w-full p-3 rounded-xl bg-white border-2 border-slate-300 text-sm font-bold text-slate-900"></select>
-                    </div>
-                    <div>
-                        <label class="block text-sm font-extrabold text-slate-800 mb-1.5">عدد الأكواد:</label>
-                        <input type="number" id="code-gen-count" value="10" min="1" max="200" class="w-full p-3 rounded-xl bg-white border-2 border-slate-300 text-base font-black text-slate-900">
-                    </div>
-                    <button onclick="generatePaidCodesBatch()" class="py-3.5 px-5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-base shadow">
-                        <i class="fa-solid fa-wand-magic-sparkles ml-1"></i> توليد أكواد رقمية الآن
-                    </button>
-                </div>
-
-                <div class="overflow-x-auto rounded-2xl border-2 border-slate-200">
-                    <table class="w-full text-right text-sm">
-                        <thead class="bg-slate-100 text-slate-900 font-black border-b-2 border-slate-200">
-                            <tr>
-                                <th class="p-3.5">الكود الرقمي</th>
-                                <th class="p-3.5">المحاضرة المخصصة</th>
-                                <th class="p-3.5">الحالة</th>
-                                <th class="p-3.5">إجراءات</th>
-                            </tr>
+                <div class="overflow-x-auto rounded-2xl border">
+                    <table class="w-full text-right text-xs sm:text-sm">
+                        <thead class="bg-slate-100 font-black border-b">
+                            <tr><th class="p-3">الكود الرقمي</th><th class="p-3">المحاضرة</th><th class="p-3">الحالة</th><th class="p-3">نسخ</th></tr>
                         </thead>
-                        <tbody id="admin-codes-tbody" class="divide-y divide-slate-200"></tbody>
+                        <tbody id="admin-codes-tbody" class="divide-y"></tbody>
                     </table>
                 </div>
             </div>
 
-            <!-- ADMIN TAB 4 -->
-            <div id="apanel-results" class="hidden bg-white rounded-3xl p-6 sm:p-8 shadow-md border-2 border-slate-200 space-y-4">
-                <h3 class="text-xl font-black text-slate-950 border-b-2 border-slate-100 pb-3">سجل درجات الطلاب</h3>
-                <div class="overflow-x-auto rounded-2xl border-2 border-slate-200">
-                    <table class="w-full text-right text-sm">
-                        <thead class="bg-slate-100 text-slate-900 font-black border-b-2 border-slate-200">
-                            <tr>
-                                <th class="p-3.5">اسم الطالب</th>
-                                <th class="p-3.5">المحاضرة / الاختبار</th>
-                                <th class="p-3.5">الدرجة</th>
-                                <th class="p-3.5">النسبة</th>
-                                <th class="p-3.5">التاريخ</th>
-                            </tr>
+            <!-- Admin Tab 4: Results -->
+            <div id="apanel-results" class="hidden bg-white rounded-3xl p-5 sm:p-7 shadow-md border-2 border-slate-200 space-y-4">
+                <h3 class="text-lg font-black text-slate-950 border-b pb-2">درجات الطلاب</h3>
+                <div class="overflow-x-auto rounded-2xl border">
+                    <table class="w-full text-right text-xs sm:text-sm">
+                        <thead class="bg-slate-100 font-black border-b">
+                            <tr><th class="p-3">الطالب</th><th class="p-3">المحاضرة</th><th class="p-3">الدرجة</th><th class="p-3">النسبة</th><th class="p-3">التاريخ</th></tr>
                         </thead>
-                        <tbody id="admin-results-tbody" class="divide-y divide-slate-200"></tbody>
+                        <tbody id="admin-results-tbody" class="divide-y"></tbody>
                     </table>
                 </div>
             </div>
         </div>
     </main>
 
-    <!-- ==================== TEACHER MEDIA PREVIEW MODAL ==================== -->
-    <div id="teacher-preview-modal" class="hidden fixed inset-0 z-[90] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-        <div class="bg-white rounded-3xl p-5 sm:p-7 w-full max-w-4xl shadow-2xl border-2 border-slate-300 space-y-4 max-h-[92vh] overflow-y-auto">
-            <div class="flex items-center justify-between pb-3 border-b-2 border-slate-100">
-                <div>
-                    <span class="px-3 py-1 rounded-full bg-amber-100 text-amber-900 text-xs font-black">وضع معاينة المعلم</span>
-                    <h3 id="preview-modal-title" class="text-xl font-black text-slate-950 mt-1">معاينة الفيديو والملزمة</h3>
-                </div>
-                <button onclick="closeTeacherPreviewModal()" class="w-10 h-10 rounded-full bg-slate-100 hover:bg-red-100 text-slate-800 hover:text-red-600 flex items-center justify-center font-black text-lg">
-                    <i class="fa-solid fa-xmark"></i>
-                </button>
-            </div>
-            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                <div class="space-y-2">
-                    <div class="font-black text-sm text-blue-800"><i class="fa-solid fa-video ml-1"></i> معاينة الفيديو:</div>
-                    <div id="preview-video-box" class="aspect-video w-full rounded-2xl overflow-hidden bg-black border-2 border-slate-300"></div>
-                </div>
-                <div class="space-y-2">
-                    <div class="font-black text-sm text-rose-700"><i class="fa-solid fa-file-pdf ml-1"></i> معاينة الملزمة / المرفق:</div>
-                    <div id="preview-pdf-box" class="aspect-video w-full rounded-2xl overflow-hidden bg-slate-100 border-2 border-slate-300 flex items-center justify-center"></div>
-                </div>
+    <!-- TEACHER LOGIN MODAL -->
+    <div id="teacher-login-modal" class="hidden fixed inset-0 z-[80] bg-black/70 flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl p-6 w-full max-w-sm shadow-2xl space-y-4 text-center">
+            <h3 class="text-xl font-black">دخول المعلم (2026)</h3>
+            <input type="password" id="teacher-pass-input" dir="ltr" placeholder="••••" class="w-full p-3 rounded-xl bg-slate-50 border-2 border-slate-400 text-center text-xl font-black">
+            <div class="flex gap-2">
+                <button onclick="verifyTeacherPass()" class="flex-1 py-3 rounded-xl bg-blue-700 text-white font-black">دخول</button>
+                <button onclick="document.getElementById('teacher-login-modal').classList.add('hidden')" class="px-4 py-3 rounded-xl bg-slate-200 font-extrabold">إلغاء</button>
             </div>
         </div>
     </div>
 
-    <!-- ==================== MOBILE APP INSTALLATION MODAL ==================== -->
-    <div id="install-app-modal" class="hidden fixed inset-0 z-[85] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-        <div class="bg-white rounded-3xl p-6 sm:p-8 w-full max-w-lg shadow-2xl border-2 border-slate-200 space-y-5">
-            <div class="flex items-center justify-between pb-3 border-b-2 border-slate-100">
-                <h3 class="text-xl font-black text-slate-950">تثبيت المنصة كتطبيق على الهاتف</h3>
-                <button onclick="document.getElementById('install-app-modal').classList.add('hidden')" class="w-9 h-9 rounded-full bg-slate-100 hover:bg-red-100 text-slate-700 hover:text-red-600 flex items-center justify-center font-bold">
-                    <i class="fa-solid fa-xmark"></i>
-                </button>
-            </div>
-            <div id="native-pwa-prompt-box" class="hidden p-4 rounded-2xl bg-emerald-50 border-2 border-emerald-400 text-center space-y-2.5">
-                <button onclick="triggerNativePWAInstall()" class="w-full py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-base shadow-lg">
-                    <i class="fa-solid fa-download ml-1"></i> تثبيت التطبيق الآن على الشاشة الرئيسية
-                </button>
-            </div>
-            <div class="space-y-3 text-xs sm:text-sm text-slate-800 font-semibold leading-relaxed">
-                <p><strong>١. على الأندرويد (Chrome):</strong> افتح رابط المنصة واضغط على الثلاث نقاط <strong dir="ltr">(⋮)</strong> بالأعلى ثم اختر <strong>«تثبيت التطبيق» (Install App)</strong>.</p>
-                <p><strong>٢. على الآيفون (Safari):</strong> افتح رابط المنصة واضغط على زر المشاركة <strong dir="ltr">(Share)</strong> بالأسفل ثم اختر <strong>«إضافة إلى الصفحة الرئيسية»</strong>.</p>
-                <div class="p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-950">
-                    <strong>إذا كان التطبيق المثبت قديماً:</strong> احذف أيقونة التطبيق القديمة من شاشة الهاتف، ثم افتح الرابط في Chrome واضغط زر <strong>«تحديث الإصدار»</strong> بالأعلى ثم ثبّته من جديد.
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- ==================== TEACHER PASSWORD MODAL ==================== -->
-    <div id="teacher-login-modal" class="hidden fixed inset-0 z-[80] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-        <div class="bg-white rounded-3xl p-7 w-full max-w-md shadow-2xl border-2 border-slate-200 space-y-5 text-center">
-            <div class="w-16 h-16 rounded-2xl bg-slate-950 text-amber-400 flex items-center justify-center text-3xl mx-auto shadow">
-                <i class="fa-solid fa-lock"></i>
-            </div>
-            <div>
-                <h3 class="text-2xl font-black text-slate-950">دخول لوحة تحكم المعلم</h3>
-                <p class="text-sm text-slate-700 font-bold mt-1">الرقم السري الافتراضي: <span class="font-mono text-blue-700 font-black">2026</span></p>
-            </div>
-            <input type="password" id="teacher-pass-input" dir="ltr" placeholder="••••"
-                class="w-full p-4 rounded-xl bg-slate-50 border-2 border-slate-400 text-center text-2xl font-black tracking-widest text-slate-950 focus:outline-none focus:border-blue-700">
-            <div class="flex gap-3">
-                <button onclick="verifyTeacherPass()" class="flex-1 py-3.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-black text-base">دخول</button>
-                <button onclick="document.getElementById('teacher-login-modal').classList.add('hidden')" class="px-5 py-3.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-900 font-extrabold text-base">إلغاء</button>
-            </div>
-        </div>
-    </div>
-
-    <!-- ==================== FOOTER ==================== -->
-    <footer class="bg-slate-950 text-slate-200 py-8 px-4 mt-14 border-t-2 border-slate-800">
-        <div class="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4 text-sm font-bold">
-            <div class="flex items-center gap-3">
-                <span class="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center font-bold text-2xl math-font">π</span>
-                <div>
-                    <div class="text-white font-black text-base">منصة مستر ناصر محمد إبراهيم للرياضيات</div>
-                    <div class="text-slate-400 text-xs">جميع الحقوق محفوظة © ٢٠٢٦</div>
-                </div>
-            </div>
-            <div class="flex flex-wrap items-center justify-center gap-5">
-                <span class="text-purple-300 font-extrabold" dir="ltr">InstaPay: 01018464688</span>
-                <span class="text-red-300 font-extrabold" dir="ltr">Vodafone Cash: 01098834244</span>
-                <a href="mailto:mrnasser66@gmail.com" class="text-blue-300 hover:text-white font-extrabold" dir="ltr">mrnasser66@gmail.com</a>
-                <a href="https://wa.me/201018464688" target="_blank" rel="noopener" class="text-emerald-400 hover:text-emerald-300 font-extrabold" dir="ltr">WhatsApp: 01018464688</a>
-            </div>
-        </div>
-    </footer>
-
-    <!-- Toast Notification -->
-    <div id="platform-toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[100] pointer-events-none opacity-0 transition-all duration-300">
-        <div class="bg-slate-950 text-white px-6 py-3 rounded-full shadow-2xl text-sm font-extrabold flex items-center gap-2.5 border-2 border-amber-400/50">
-            <i class="fa-solid fa-circle-check text-emerald-400 text-base"></i>
-            <span id="platform-toast-msg"></span>
-        </div>
+    <!-- TOAST -->
+    <div id="platform-toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-[100] pointer-events-none opacity-0 transition-all duration-300">
+        <div class="bg-slate-950 text-white px-5 py-2.5 rounded-full shadow-2xl text-xs sm:text-sm font-extrabold border border-amber-400/50" id="platform-toast-msg"></div>
     </div>
 
 <script>
-const APP_VERSION = '2026.12.16.v4';
+const STORAGE_KEY = 'mr_nasser_platform_v2026';
+const APP_VERSION = '2026.12.17';
+let undoStack = [];
 
-// Force unregister old Service Workers & clear stale caches so mobile always gets latest version
-(async function clearStaleAppCaches() {
-    try {
-        if ('serviceWorker' in navigator) {
-            const regs = await navigator.serviceWorker.getRegistrations();
-            for (const reg of regs) {
-                await reg.unregister();
-            }
-        }
-        if ('caches' in window) {
-            const keys = await caches.keys();
-            for (const k of keys) {
-                await caches.delete(k);
-            }
-        }
-    } catch (e) {}
-})();
-
-function forceAppHardRefresh() {
-    showPlatformToast('جاري تحديث المنصة لأحدث إصدار...');
-    setTimeout(() => {
-        const baseUrl = window.location.href.split('?')[0];
-        window.location.replace(`${baseUrl}?v=${Date.now()}`);
-    }, 400);
-}
-
-// Self-contained PWA Manifest + Service Worker Registration for Single-File Hosting
-function generateAppIconDataUrl(size) {
-    const c = document.createElement('canvas');
-    c.width = size;
-    c.height = size;
-    const ctx = c.getContext('2d');
-    const g = ctx.createLinearGradient(0, 0, size, size);
-    g.addColorStop(0, '#1d4ed8');
-    g.addColorStop(1, '#0f172a');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, size, size);
-    ctx.fillStyle = '#fbbf24';
-    ctx.font = `bold ${Math.round(size * 0.55)}px Amiri, serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('π', size / 2, size * 0.46);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = `bold ${Math.round(size * 0.09)}px Cairo, sans-serif`;
-    ctx.fillText('MR. NASSER', size / 2, size * 0.83);
-    return c.toDataURL('image/png');
-}
-
-(function initSelfContainedPWA() {
-    try {
-        const icon192 = generateAppIconDataUrl(192);
-        const icon512 = generateAppIconDataUrl(512);
-        document.getElementById('apple-icon-link').href = icon192;
-
-        const cleanStartUrl = window.location.href.split('?')[0] + '?v=' + APP_VERSION;
-        const manifest = {
-            name: 'منصة مستر ناصر محمد إبراهيم للرياضيات',
-            short_name: 'مستر ناصر',
-            start_url: cleanStartUrl,
-            display: 'standalone',
-            background_color: '#0f172a',
-            theme_color: '#0f172a',
-            icons: [
-                { src: icon192, sizes: '192x192', type: 'image/png' },
-                { src: icon512, sizes: '512x512', type: 'image/png' }
-            ]
-        };
-        const blob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
-        document.getElementById('pwa-manifest-link').href = URL.createObjectURL(blob);
-    } catch (e) {}
-})();
-
-let deferredInstallPrompt = null;
-window.addEventListener('beforeinstallprompt', (e) => {
-    e.preventDefault();
-    deferredInstallPrompt = e;
-    document.getElementById('native-pwa-prompt-box')?.classList.remove('hidden');
-});
-
-function openInstallAppGuide() {
-    document.getElementById('install-app-modal').classList.remove('hidden');
-}
-
-async function triggerNativePWAInstall() {
-    if (!deferredInstallPrompt) return;
-    deferredInstallPrompt.prompt();
-    await deferredInstallPrompt.userChoice;
-    deferredInstallPrompt = null;
-    document.getElementById('install-app-modal').classList.add('hidden');
-}
-
-const STORAGE_KEY = 'mr_nasser_platform_test_v1';
-const defaultPlatformData = {
+const defaultData = {
     studentName: '',
     currentGradeFilter: 'all',
     unlockedCourseIds: ['course-demo-free'],
@@ -758,105 +1168,45 @@ const defaultPlatformData = {
             grade: 'الصف الثالث الثانوي',
             price: 0,
             isFree: true,
-            desc: 'مراجعة شاملة لقوانين النهايات والاشتقاق مع حل أهم أفكار امتحانات الثانوية العامة.',
-            videoUrl: 'https://www.youtube.com/embed/WUvTyaaNkzM',
-            pdfName: 'ملزمة-أساسيات-التفاضل-مستر-ناصر.pdf',
+            desc: 'مراجعة شاملة لقوانين النهايات والاشتقاق مع حل أهم الأفكار.',
+            videoUrl: 'https://www.youtube.com/watch?v=WUvTyaaNkzM',
+            pdfName: 'ملزمة-أساسيات-التفاضل.pdf',
             pdfUrl: '',
             questions: [
-                { q: 'إذا كانت د(س) = س³ - ٦س + ٤ ، فإن د\'(٢) تساوي ........', options: ['٦', '٨', '١٢', 'صفر'], correct: 0 },
-                { q: 'قيمة نها (س ← ٢) [ (س² - ٤) / (س - ٢) ] تساوي ........', options: ['٢', '٤', 'صفر', 'غير موجودة'], correct: 1 },
-                { q: 'مشتقة الدالة د(س) = جا(٢س) بالنسبة إلى س هي ........', options: ['جتا(٢س)', '-٢ جتا(٢س)', '٢ جتا(٢س)', '٢ جا(٢س)'], correct: 2 }
+                { q: 'إذا كانت د(س) = س³ - ٦س + ٤ ، فإن د\'(٢) تساوي ........', options: ['٦', '٨', '١٢', 'صفر'], correct: 0 }
             ]
         },
         {
             id: 'course-calc-1',
-            title: 'الوحدة الأولى: الاشتقاق الضمني والبارامتري وتطبيقاته',
+            title: 'الوحدة الأولى: الاشتقاق الضمني والبارامتري',
             grade: 'الصف الثالث الثانوي',
             price: 100,
             isFree: false,
-            desc: 'شرح تفصيلي للاشتقاق الضمني والبارامتري والمشتقات العليا مع بنك أسئلة المستويات العليا.',
-            videoUrl: 'https://www.youtube.com/embed/WUvTyaaNkzM',
-            pdfName: 'ملزمة-الاشتقاق-الضمني-مستر-ناصر.pdf',
+            desc: 'شرح تفصيلي للاشتقاق الضمني والبارامتري والمشتقات العليا.',
+            videoUrl: 'https://www.youtube.com/watch?v=WUvTyaaNkzM',
+            pdfName: 'ملزمة-الاشتقاق-الضمني.pdf',
             pdfUrl: '',
             questions: [
-                { q: 'إذا كان س² + ص² = ٢٥ ، فإن دص/دس عند النقطة (٣ ، ٤) تساوي ........', options: ['٣ / ٤', '-٣ / ٤', '٤ / ٣', '-٤ / ٣'], correct: 1 },
                 { q: 'المشتقة الثانية للدالة ص = س⁴ عند س = ١ تساوي ........', options: ['٤', '١٢', '٢٤', '٦'], correct: 1 }
-            ]
-        },
-        {
-            id: 'course-sec2-1',
-            title: 'الجبر: الدوال الحقيقية ورسم المنحنيات والتحويلات الهندسية',
-            grade: 'الصف الثاني الثانوي',
-            price: 80,
-            isFree: false,
-            desc: 'تحديد المجال والمدى والاطراد والنوع (زوجية أم فردية) بأسلوب مبسط جداً.',
-            videoUrl: 'https://www.youtube.com/embed/WUvTyaaNkzM',
-            pdfName: 'ملزمة-الدوال-الحقيقية-تانية-ثانوي.pdf',
-            pdfUrl: '',
-            questions: [
-                { q: 'مجال الدالة د(س) = √(س - ٣) هو ........', options: ['[ ٣ ، ∞ [', '] -∞ ، ٣ ]', 'ح - { ٣ }', '[ ٠ ، ∞ ['], correct: 0 }
             ]
         }
     ],
     codes: [
         { code: '48291053', courseId: 'course-calc-1', used: false, usedBy: '' },
-        { code: '73910462', courseId: 'course-calc-1', used: false, usedBy: '' },
-        { code: '51940287', courseId: 'course-sec2-1', used: false, usedBy: '' }
+        { code: '73915284', courseId: 'course-calc-1', used: false, usedBy: '' }
     ],
     results: []
 };
 
 let db = loadDB();
 let activeCourseId = null;
-let adminUndoStack = [];
-
-function pushUndoSnapshot(actionLabel) {
-    adminUndoStack.push({
-        label: actionLabel,
-        snapshot: JSON.stringify({ courses: db.courses, codes: db.codes, unlockedCourseIds: db.unlockedCourseIds })
-    });
-    if (adminUndoStack.length > 20) adminUndoStack.shift();
-    updateUndoButtonUI();
-}
-
-function updateUndoButtonUI() {
-    const btn = document.getElementById('admin-undo-btn');
-    const badge = document.getElementById('undo-count-badge');
-    if (badge) badge.textContent = adminUndoStack.length;
-    if (btn) btn.disabled = adminUndoStack.length === 0;
-}
-
-function undoLastAdminAction() {
-    if (adminUndoStack.length === 0) return;
-    const prev = adminUndoStack.pop();
-    const restored = JSON.parse(prev.snapshot);
-    db.courses = restored.courses;
-    db.codes = restored.codes;
-    db.unlockedCourseIds = restored.unlockedCourseIds;
-    saveDB();
-    renderAdminDashboard();
-    renderCoursesGrid();
-    updateUndoButtonUI();
-    showPlatformToast(`تم التراجع بنجاح عن: ${prev.label}`);
-}
 
 function loadDB() {
     try {
         const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) {
-            const parsed = JSON.parse(raw);
-            // Ensure legacy alphanumeric demo codes are upgraded to numeric-only if untouched
-            if (Array.isArray(parsed.codes)) {
-                parsed.codes.forEach(cd => {
-                    if (!/^\d+$/.test(cd.code) && !cd.used) {
-                        cd.code = String(Math.floor(10000000 + Math.random() * 90000000));
-                    }
-                });
-            }
-            return parsed;
-        }
+        if (raw) return JSON.parse(raw);
     } catch (e) {}
-    return JSON.parse(JSON.stringify(defaultPlatformData));
+    return JSON.parse(JSON.stringify(defaultData));
 }
 
 function saveDB() {
@@ -864,42 +1214,98 @@ function saveDB() {
     updateStats();
 }
 
-function showPlatformToast(msg) {
-    const box = document.getElementById('platform-toast');
-    document.getElementById('platform-toast-msg').textContent = msg;
-    box.classList.remove('opacity-0');
-    box.classList.add('opacity-100');
-    clearTimeout(window._pToast);
-    window._pToast = setTimeout(() => box.classList.add('opacity-0'), 3200);
+function pushUndoSnapshot() {
+    undoStack.push(JSON.stringify(db));
+    if (undoStack.length > 20) undoStack.shift();
+    const btn = document.getElementById('undo-btn');
+    if (btn) btn.disabled = false;
 }
 
-function saveStudentName(name) {
-    db.studentName = name.trim();
+function undoLastAction() {
+    if (undoStack.length === 0) return;
+    db = JSON.parse(undoStack.pop());
     saveDB();
-    updateWatermarkText();
-    showPlatformToast('تم حفظ اسم الطالب بنجاح');
+    renderAdminDashboard();
+    renderCoursesGrid();
+    const btn = document.getElementById('undo-btn');
+    if (btn) btn.disabled = undoStack.length === 0;
+    showToast('تم التراجع عن آخر إجراء بنجاح');
 }
 
-function updateWatermarkText() {
-    const el = document.getElementById('video-watermark-overlay');
-    if (el) el.textContent = `طالب: ${db.studentName || 'طالب بالمنصة'} • منصة مستر ناصر 01018464688`;
+function forceAppUpdate() {
+    if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.getRegistrations().then(regs => regs.forEach(r => r.unregister()));
+    }
+    const url = new URL(window.location.href);
+    url.searchParams.set('v', Date.now());
+    window.location.replace(url.toString());
+}
+
+function downloadThisFileAsIndex() {
+    const html = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'index.html';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    showToast('تم تحميل ملف index.html جاهزاً للرفع على GitHub!');
+}
+
+function showToast(msg) {
+    const el = document.getElementById('platform-toast');
+    document.getElementById('platform-toast-msg').textContent = msg;
+    el.classList.remove('opacity-0');
+    clearTimeout(window._t);
+    window._t = setTimeout(() => el.classList.add('opacity-0'), 3000);
+}
+
+function copyText(txt) {
+    const ta = document.createElement('textarea');
+    ta.value = txt;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    ta.remove();
+    showToast('تم النسخ: ' + txt);
+}
+
+function parseSmartVideoSource(url) {
+    if (!url) return { type: 'none', embed: '', external: '' };
+    const clean = url.trim();
+    const ytMatch = clean.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/);
+    if (ytMatch) {
+        const id = ytMatch[1];
+        return {
+            type: 'youtube',
+            embed: `https://www.youtube.com/embed/${id}?rel=0&modestbranding=1&playsinline=1`,
+            external: `https://www.youtube.com/watch?v=${id}`
+        };
+    }
+    return { type: 'direct', embed: clean, external: clean };
+}
+
+function saveStudentName(v) {
+    db.studentName = v.trim();
+    saveDB();
 }
 
 function updateStats() {
     document.getElementById('stat-courses-count').textContent = db.courses.length;
-    document.getElementById('stat-exams-count').textContent = db.courses.reduce((acc, c) => acc + (c.questions?.length ? 1 : 0), 0);
-    document.getElementById('stat-unlocked-count').textContent = db.unlockedCourseIds.length;
+    document.getElementById('stat-exams-count').textContent = db.courses.filter(c => c.questions?.length).length;
+    document.getElementById('stat-unlocked-count').textContent = db.courses.filter(c => c.isFree || db.unlockedCourseIds.includes(c.id)).length;
     if (db.studentName) document.getElementById('student-name-input').value = db.studentName;
 }
 
-function switchView(view) {
-    ['home', 'redeem', 'lesson', 'admin'].forEach(v => document.getElementById('view-' + v).classList.add('hidden'));
-    document.getElementById('view-' + view).classList.remove('hidden');
+function switchView(v) {
+    ['home', 'redeem', 'lesson', 'admin'].forEach(id => document.getElementById('view-' + id).classList.toggle('hidden', id !== v));
     document.querySelectorAll('.nav-pill').forEach(b => b.classList.remove('active'));
-    document.getElementById('nav-' + view)?.classList.add('active');
-    if (view === 'home') renderCoursesGrid();
-    if (view === 'redeem') renderRedeemView();
-    if (view === 'admin') renderAdminDashboard();
+    const nb = document.getElementById('nav-' + v);
+    if (nb) nb.classList.add('active');
+    if (v === 'home') renderCoursesGrid();
+    if (v === 'redeem') renderRedeemView();
+    if (v === 'admin') renderAdminDashboard();
     window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -908,718 +1314,290 @@ function filterGrade(grade) {
     document.querySelectorAll('.grade-filter-btn').forEach(btn => {
         const active = (grade === 'all' && btn.textContent.includes('جميع')) || btn.textContent.trim() === grade;
         btn.className = active
-            ? 'grade-filter-btn active px-4 py-2 rounded-xl text-sm font-extrabold bg-blue-700 text-white'
-            : 'grade-filter-btn px-4 py-2 rounded-xl text-sm font-extrabold bg-slate-100 text-slate-800 hover:bg-blue-100';
+            ? 'grade-filter-btn active px-3.5 py-2 rounded-xl text-xs sm:text-sm font-extrabold bg-blue-700 text-white'
+            : 'grade-filter-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-extrabold bg-slate-100 text-slate-800 hover:bg-blue-100';
     });
     renderCoursesGrid();
 }
 
 function renderCoursesGrid() {
     const grid = document.getElementById('courses-grid');
-    const query = (document.getElementById('course-search')?.value || '').trim().toLowerCase();
-    const filtered = db.courses.filter(c => {
-        const matchGrade = db.currentGradeFilter === 'all' || c.grade === db.currentGradeFilter;
-        const matchQuery = !query || c.title.toLowerCase().includes(query) || c.desc.toLowerCase().includes(query);
-        return matchGrade && matchQuery;
-    });
+    const q = (document.getElementById('course-search')?.value || '').trim().toLowerCase();
+    const list = db.courses.filter(c => (db.currentGradeFilter === 'all' || c.grade === db.currentGradeFilter) && (!q || c.title.toLowerCase().includes(q)));
 
-    if (filtered.length === 0) {
-        grid.innerHTML = `<div class="col-span-full text-center py-12 bg-white rounded-3xl border-2 border-slate-200 text-slate-700 font-extrabold text-lg">لا توجد محاضرات مطابقة لبحثك حالياً.</div>`;
-        return;
-    }
-
-    grid.innerHTML = filtered.map(c => {
-        const isFree = c.isFree || Number(c.price) === 0;
-        const isUnlocked = isFree || db.unlockedCourseIds.includes(c.id);
+    grid.innerHTML = list.map(c => {
+        const open = c.isFree || db.unlockedCourseIds.includes(c.id);
         return `
-        <div class="bg-white rounded-3xl overflow-hidden shadow-md hover:shadow-xl transition border-2 ${isUnlocked ? 'border-emerald-300' : 'border-slate-200'} flex flex-col justify-between">
-            <div>
-                <div class="h-44 bg-gradient-to-br from-slate-900 via-blue-950 to-indigo-950 p-5 flex flex-col justify-between text-white">
-                    <div class="flex items-center justify-between gap-2">
-                        <span class="px-3 py-1 rounded-full bg-white/15 text-xs font-extrabold">${c.grade}</span>
-                        ${isFree
-                            ? '<span class="px-3 py-1 rounded-full bg-emerald-400 text-slate-950 text-xs font-black"><i class="fa-solid fa-gift ml-1"></i> مجانية بدون كود</span>'
-                            : isUnlocked
-                                ? '<span class="px-3 py-1 rounded-full bg-emerald-500 text-slate-950 text-xs font-black"><i class="fa-solid fa-lock-open ml-1"></i> مفعّلة لك</span>'
-                                : `<span class="px-3 py-1 rounded-full bg-amber-400 text-slate-950 text-xs font-black"><i class="fa-solid fa-lock ml-1"></i> ${c.price} جنيه</span>`
-                        }
-                    </div>
-                    <div class="flex items-center justify-between">
-                        <span class="math-font text-5xl text-white/25 font-bold">∫ π ∑</span>
-                        <span class="text-xs font-extrabold text-amber-300">مستر ناصر محمد إبراهيم</span>
-                    </div>
+        <div class="bg-white rounded-3xl overflow-hidden shadow-md border-2 ${open ? 'border-emerald-300' : 'border-slate-200'} flex flex-col justify-between">
+            <div class="p-5 space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                    <span class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-800 text-xs font-extrabold">${c.grade}</span>
+                    ${c.isFree
+                        ? '<span class="px-2.5 py-1 rounded-full bg-emerald-500 text-slate-950 text-xs font-black">مجانية</span>'
+                        : open
+                            ? '<span class="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-900 text-xs font-black">مفتوحة لك</span>'
+                            : `<span class="px-2.5 py-1 rounded-full bg-amber-400 text-slate-950 text-xs font-black">${c.price} جنيه</span>`
+                    }
                 </div>
-                <div class="p-5 space-y-2.5">
-                    <h3 class="font-black text-lg text-slate-950 leading-snug">${c.title}</h3>
-                    <p class="text-sm text-slate-700 leading-relaxed font-medium">${c.desc}</p>
-                    <div class="flex items-center gap-4 pt-2 text-xs font-extrabold text-slate-700">
-                        <span><i class="fa-solid fa-video text-blue-700 ml-1"></i> فيديو شرح</span>
-                        <span><i class="fa-solid fa-file-pdf text-rose-600 ml-1"></i> ملزمة PDF</span>
-                        <span><i class="fa-solid fa-file-pen text-emerald-700 ml-1"></i> ${c.questions?.length || 0} أسئلة</span>
-                    </div>
-                </div>
+                <h3 class="font-black text-base text-slate-950">${c.title}</h3>
+                <p class="text-xs text-slate-600 font-medium">${c.desc}</p>
             </div>
-            <div class="p-5 pt-0 space-y-2">
-                ${isUnlocked
-                    ? `<button onclick="openCourseLesson('${c.id}')" class="w-full py-3.5 rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white font-black text-base shadow transition flex items-center justify-center gap-2"><i class="fa-solid fa-play"></i> ابدأ المذاكرة والحل الآن</button>`
-                    : `<div class="flex gap-2">
-                        <input type="text" inputmode="numeric" id="quick-code-${c.id}" dir="ltr" placeholder="أدخل الكود الرقمي"
-                            oninput="this.value = this.value.replace(/[^0-9]/g, '')"
-                            class="flex-1 min-w-0 px-3 py-3 rounded-2xl bg-slate-50 border-2 border-blue-400 text-center font-mono text-base font-black tracking-widest text-slate-950 focus:outline-none">
-                        <button onclick="redeemQuickCardCode('${c.id}')" class="px-4 py-3 rounded-2xl bg-blue-700 hover:bg-blue-800 text-white font-black text-sm shadow transition shrink-0">
-                            <i class="fa-solid fa-unlock ml-1"></i> فتح
-                        </button>
-                       </div>`
+            <div class="p-4 pt-0">
+                ${open
+                    ? `<button onclick="openCourseLesson('${c.id}')" class="w-full py-3 rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white font-black text-sm">ابدأ المذاكرة الآن</button>`
+                    : `<button onclick="goToRedeem('${c.id}')" class="w-full py-3 rounded-2xl bg-blue-700 hover:bg-blue-800 text-white font-black text-sm">أدخل الكود الرقمي (${c.price} ج.م)</button>`
                 }
             </div>
         </div>`;
     }).join('');
 }
 
-function redeemQuickCardCode(courseId) {
-    const inp = document.getElementById('quick-code-' + courseId);
-    const codeStr = (inp?.value || '').trim();
-    if (!codeStr) {
-        goToRedeemCourse(courseId);
-        return;
-    }
-    document.getElementById('redeem-course-select').value = courseId;
-    document.getElementById('redeem-code-input').value = codeStr;
-    redeemAccessCode();
-}
-
-function goToRedeemCourse(courseId) {
+function goToRedeem(courseId) {
     switchView('redeem');
     document.getElementById('redeem-course-select').value = courseId;
 }
 
-function fillDemoCode(code, courseId) {
-    document.getElementById('redeem-course-select').value = courseId;
-    document.getElementById('redeem-code-input').value = code;
+function renderRedeemView() {
+    document.getElementById('redeem-course-select').innerHTML = db.courses.filter(c => !c.isFree).map(c =>
+        `<option value="${c.id}">${c.title} (${c.price} ج.م)</option>`
+    ).join('');
+    const avail = db.codes.filter(c => !c.used);
+    document.getElementById('demo-codes-list').innerHTML = avail.length
+        ? avail.map(c => `<button onclick="document.getElementById('redeem-code-input').value='${c.code}';document.getElementById('redeem-course-select').value='${c.courseId}'" class="px-3 py-1 rounded-xl bg-white border-2 border-blue-300 font-mono text-xs font-black text-blue-900" dir="ltr">${c.code}</button>`).join('')
+        : '<span class="text-xs text-slate-600">لا توجد أكواد متاحة</span>';
 }
 
 function redeemAccessCode() {
-    const courseId = document.getElementById('redeem-course-select').value;
-    const codeStr = document.getElementById('redeem-code-input').value.trim().replace(/[^0-9]/g, '');
-    if (!codeStr) {
-        showPlatformToast('يرجى إدخال الكود الرقمي أولاً');
-        return;
-    }
-    const found = db.codes.find(c => String(c.code).trim() === codeStr);
-    if (!found) {
-        showPlatformToast('الكود الرقمي غير صحيح — تأكد من الأرقام');
-        return;
-    }
-    if (found.used) {
-        showPlatformToast('هذا الكود تم استخدامه مسبقاً!');
-        return;
-    }
+    const codeStr = document.getElementById('redeem-code-input').value.trim();
+    const found = db.codes.find(c => c.code === codeStr);
+    if (!found) { showToast('الكود الرقمي غير صحيح'); return; }
+    if (found.used) { showToast('تم استخدام هذا الكود مسبقاً'); return; }
     found.used = true;
     found.usedBy = db.studentName || 'طالب';
-    const targetCourseId = found.courseId || courseId;
-    if (!db.unlockedCourseIds.includes(targetCourseId)) {
-        db.unlockedCourseIds.push(targetCourseId);
-    }
+    if (!db.unlockedCourseIds.includes(found.courseId)) db.unlockedCourseIds.push(found.courseId);
     saveDB();
     document.getElementById('redeem-code-input').value = '';
-    showPlatformToast('تم تفعيل الكود الرقمي بنجاح! جاري فتح المحاضرة...');
-    setTimeout(() => openCourseLesson(targetCourseId), 500);
+    showToast('تم تفعيل الكود بنجاح!');
+    setTimeout(() => openCourseLesson(found.courseId), 500);
 }
 
-function renderRedeemView() {
-    const select = document.getElementById('redeem-course-select');
-    select.innerHTML = db.courses.filter(c => !c.isFree && Number(c.price) > 0).map(c =>
-        `<option value="${c.id}">${c.title} (${c.grade} - ${c.price} ج.م)</option>`
-    ).join('');
-    const available = db.codes.filter(cd => !cd.used);
-    document.getElementById('demo-codes-list').innerHTML = available.length
-        ? available.map(cd => `<button onclick="fillDemoCode('${cd.code}', '${cd.courseId}')" class="px-3.5 py-1.5 rounded-xl bg-white border-2 border-blue-300 font-mono text-sm font-black text-blue-900 hover:bg-blue-50" dir="ltr">${cd.code}</button>`).join('')
-        : '<span class="text-xs text-slate-600 font-bold">تم استخدام جميع الأكواد التجريبية — يمكنك توليد أكواد رقمية جديدة من لوحة المعلم</span>';
-}
-
-function parseSmartVideoSource(rawUrl, isLocal) {
-    const clean = (rawUrl || '').trim();
-    if (!clean) {
-        return {
-            type: 'youtube',
-            embedUrl: 'https://www.youtube-nocookie.com/embed/WUvTyaaNkzM?rel=0&modestbranding=1&playsinline=1',
-            directUrl: 'https://www.youtube.com/watch?v=WUvTyaaNkzM'
-        };
-    }
-    if (isLocal || clean.startsWith('blob:') || clean.startsWith('data:') || /\.(mp4|webm|ogg|mov|m4v)(\?.*)?$/i.test(clean)) {
-        return { type: 'video', embedUrl: clean, directUrl: clean };
-    }
-    // Google Drive video share link support
-    const driveMatch = clean.match(/drive\.google\.com\/(?:file\/d\/|open\?id=)([a-zA-Z0-9_-]+)/);
-    if (driveMatch && driveMatch[1]) {
-        return {
-            type: 'iframe',
-            embedUrl: `https://drive.google.com/file/d/${driveMatch[1]}/preview`,
-            directUrl: clean
-        };
-    }
-    // Extract YouTube Video ID from watch?v=, youtu.be/, shorts/, live/, or embed/
-    const ytMatch = clean.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/|live\/|v\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
-    if (ytMatch && ytMatch[1]) {
-        const vid = ytMatch[1];
-        return {
-            type: 'youtube',
-            embedUrl: `https://www.youtube-nocookie.com/embed/${vid}?rel=0&modestbranding=1&playsinline=1`,
-            directUrl: `https://www.youtube.com/watch?v=${vid}`
-        };
-    }
-    return { type: 'iframe', embedUrl: clean, directUrl: clean };
-}
-
-function renderVideoIntoElement(containerEl, videoUrl, isLocalVideo) {
-    const parsedVideo = parseSmartVideoSource(videoUrl, isLocalVideo);
-    if (parsedVideo.type === 'video') {
-        containerEl.innerHTML = `<video src="${parsedVideo.embedUrl}" controls playsinline preload="metadata" class="w-full h-full bg-black"></video>`;
-    } else {
-        containerEl.innerHTML = `
-            <div class="relative w-full h-full">
-                <iframe src="${parsedVideo.embedUrl}" class="w-full h-full" frameborder="0"
-                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                    allowfullscreen></iframe>
-                <a href="${parsedVideo.directUrl}" target="_blank" rel="noopener"
-                    class="absolute top-3 left-3 z-30 px-3 py-1.5 rounded-xl bg-slate-900/90 hover:bg-blue-700 text-white text-xs font-extrabold border border-white/25 shadow-lg flex items-center gap-1.5">
-                    <i class="fa-solid fa-up-right-from-square text-amber-400"></i> فتح في مشغل خارجي
-                </a>
-            </div>`;
-    }
-}
-
-function openCourseLesson(courseId) {
-    const course = db.courses.find(c => c.id === courseId);
-    if (!course) return;
-    activeCourseId = courseId;
+function openCourseLesson(id) {
+    const c = db.courses.find(x => x.id === id);
+    if (!c) return;
+    activeCourseId = id;
     switchView('lesson');
-    document.getElementById('lesson-grade-badge').textContent = course.grade;
-    document.getElementById('lesson-title-heading').textContent = course.title;
-    document.getElementById('video-desc-title').textContent = course.title;
-    document.getElementById('video-desc-body').textContent = course.desc;
-    updateWatermarkText();
+    document.getElementById('lesson-grade-badge').textContent = c.grade;
+    document.getElementById('lesson-title-heading').textContent = c.title;
+    document.getElementById('video-desc-title').textContent = c.title;
+    document.getElementById('video-desc-body').textContent = c.desc;
 
     const vBox = document.getElementById('video-player-container');
-    renderVideoIntoElement(vBox, course.videoUrl, course.isLocalVideo);
-
-    document.getElementById('pdf-file-label').textContent = course.pdfName || 'ملزمة المحاضرة PDF';
-    const pdfBox = document.getElementById('pdf-viewer-box');
-    const dlLink = document.getElementById('pdf-download-link');
-    if (course.pdfUrl) {
-        dlLink.href = course.pdfUrl;
-        dlLink.download = course.pdfName || 'ملزمة-مستر-ناصر.pdf';
-        pdfBox.innerHTML = `<iframe src="${course.pdfUrl}" class="w-full h-full"></iframe>`;
+    const extBtn = document.getElementById('external-video-btn');
+    const src = parseSmartVideoSource(c.videoUrl);
+    if (c.isLocalVideo) {
+        vBox.innerHTML = `<video src="${c.videoUrl}" controls playsinline preload="metadata" class="w-full h-full"></video>`;
+        extBtn.classList.add('hidden');
+    } else if (src.type === 'youtube') {
+        vBox.innerHTML = `<iframe src="${src.embed}" class="w-full h-full" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>`;
+        extBtn.href = src.external;
+        extBtn.classList.remove('hidden');
     } else {
-        dlLink.removeAttribute('href');
-        pdfBox.innerHTML = `<div class="text-center p-8 space-y-3"><i class="fa-solid fa-file-pdf text-6xl text-rose-600"></i><div class="font-black text-xl text-slate-900">${course.pdfName}</div><p class="text-sm text-slate-700 font-bold max-w-md">ملزمة تجريبية مدمجة. عند رفع ملف PDF من لوحة المعلم سيظهر هنا مباشرة.</p></div>`;
+        vBox.innerHTML = `<video src="${src.embed}" controls playsinline class="w-full h-full"></video>`;
+        extBtn.classList.add('hidden');
     }
 
-    renderLessonExam(course);
+    document.getElementById('pdf-file-label').textContent = c.pdfName || 'ملزمة PDF';
+    const pdfBox = document.getElementById('pdf-viewer-box');
+    const dl = document.getElementById('pdf-download-link');
+    if (c.pdfUrl) {
+        dl.href = c.pdfUrl;
+        pdfBox.innerHTML = `<iframe src="${c.pdfUrl}" class="w-full h-full"></iframe>`;
+    } else {
+        dl.removeAttribute('href');
+        pdfBox.innerHTML = `<div class="p-6 text-center font-bold text-slate-700">${c.pdfName || 'ملزمة تجريبية'}</div>`;
+    }
+    renderLessonExam(c);
     switchLessonTab('video');
 }
 
-function switchLessonTab(tab) {
-    ['video', 'pdf', 'exam'].forEach(t => {
-        document.getElementById('lpanel-' + t).classList.toggle('hidden', t !== tab);
-        document.getElementById('ltab-' + t).className = t === tab
-            ? 'py-3 rounded-xl text-sm sm:text-base font-black bg-blue-700 text-white flex items-center justify-center gap-2'
-            : 'py-3 rounded-xl text-sm sm:text-base font-black text-slate-800 hover:bg-slate-100 flex items-center justify-center gap-2';
+function switchLessonTab(t) {
+    ['video', 'pdf', 'exam'].forEach(k => {
+        document.getElementById('lpanel-' + k).classList.toggle('hidden', k !== t);
+        document.getElementById('ltab-' + k).className = k === t ? 'py-2.5 rounded-xl text-sm font-black bg-blue-700 text-white' : 'py-2.5 rounded-xl text-sm font-black text-slate-800 hover:bg-slate-100';
     });
 }
 
-function renderLessonExam(course) {
-    const qs = course.questions || [];
-    document.getElementById('exam-questions-badge').textContent = `عدد الأسئلة: ${qs.length}`;
+function renderLessonExam(c) {
+    const qs = c.questions || [];
+    document.getElementById('exam-questions-badge').textContent = `${qs.length} أسئلة`;
     document.getElementById('exam-result-banner').classList.add('hidden');
-    const container = document.getElementById('exam-questions-container');
-
-    if (qs.length === 0) {
-        container.innerHTML = `<div class="text-center py-8 text-slate-700 font-extrabold text-base">لم يتم إضافة أسئلة لهذا الاختبار بعد.</div>`;
-        document.getElementById('submit-exam-btn').classList.add('hidden');
-        return;
-    }
-
-    document.getElementById('submit-exam-btn').classList.remove('hidden');
-    container.innerHTML = qs.map((item, qIdx) => `
-        <div class="p-5 rounded-2xl bg-slate-50 border-2 border-slate-200 space-y-3.5" id="exam-q-card-${qIdx}">
-            <div class="font-black text-lg text-slate-950 math-font">
-                <span class="inline-block px-3 py-0.5 rounded-lg bg-blue-700 text-white font-sans text-xs ml-2">سؤال ${qIdx + 1}</span>
-                ${item.q}
-            </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                ${item.options.map((opt, oIdx) => `
-                    <label class="flex items-center gap-3 p-3.5 rounded-xl bg-white border-2 border-slate-300 hover:border-blue-600 cursor-pointer transition font-bold text-base text-slate-900">
-                        <input type="radio" name="exam_q_${qIdx}" value="${oIdx}" class="w-5 h-5 accent-blue-700">
-                        <span class="math-font text-lg">${opt}</span>
-                    </label>
-                `).join('')}
-            </div>
-        </div>
-    `).join('');
+    document.getElementById('exam-questions-container').innerHTML = qs.length
+        ? qs.map((q, i) => `
+            <div class="p-4 rounded-2xl bg-slate-50 border-2 border-slate-200 space-y-2.5" id="qcard-${i}">
+                <div class="font-black text-base math-font">س${i + 1}: ${q.q}</div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    ${q.options.map((o, oi) => `<label class="flex items-center gap-2 p-2.5 rounded-xl bg-white border cursor-pointer font-bold text-sm"><input type="radio" name="eq_${i}" value="${oi}"> <span class="math-font">${o}</span></label>`).join('')}
+                </div>
+            </div>`).join('')
+        : '<div class="text-center py-6 font-bold text-slate-600">لا توجد أسئلة بعد</div>';
 }
 
 function submitStudentExam() {
-    const course = db.courses.find(c => c.id === activeCourseId);
-    if (!course || !course.questions?.length) return;
-
+    const c = db.courses.find(x => x.id === activeCourseId);
+    if (!c || !c.questions?.length) return;
     let score = 0;
-    course.questions.forEach((item, qIdx) => {
-        const selected = document.querySelector(`input[name="exam_q_${qIdx}"]:checked`);
-        const card = document.getElementById(`exam-q-card-${qIdx}`);
-        card.classList.remove('border-emerald-500', 'bg-emerald-50', 'border-red-500', 'bg-red-50');
-        if (selected && parseInt(selected.value, 10) === item.correct) {
-            score++;
-            card.classList.add('border-emerald-500', 'bg-emerald-50');
-        } else {
-            card.classList.add('border-red-500', 'bg-red-50');
-        }
+    c.questions.forEach((q, i) => {
+        const sel = document.querySelector(`input[name="eq_${i}"]:checked`);
+        const card = document.getElementById(`qcard-${i}`);
+        if (sel && parseInt(sel.value, 10) === q.correct) { score++; card.classList.add('border-emerald-500', 'bg-emerald-50'); }
+        else { card.classList.add('border-red-500', 'bg-red-50'); }
     });
-
-    const total = course.questions.length;
-    const pct = Math.round((score / total) * 100);
-    const banner = document.getElementById('exam-result-banner');
-    banner.className = `p-6 rounded-2xl border-2 text-center space-y-2 ${pct >= 60 ? 'bg-emerald-50 border-emerald-400 text-emerald-950' : 'bg-amber-50 border-amber-400 text-amber-950'}`;
-    banner.innerHTML = `<div class="text-2xl font-black">نتيجتك: ${score} من ${total} (${pct}%)</div><p class="text-base font-bold">${pct >= 80 ? 'ممتاز يا بطل! مستوى رائع في الرياضيات 🌟' : 'تم تصحيح الاختبار وتظليل الإجابات الصحيحة والخاطئة أعلاه.'}</p>`;
-
-    db.results.unshift({
-        student: db.studentName || 'طالب بالمنصة',
-        courseTitle: course.title,
-        score: `${score} / ${total}`,
-        pct: `${pct}%`,
-        date: new Date().toLocaleDateString('ar-EG')
-    });
+    const pct = Math.round((score / c.questions.length) * 100);
+    const b = document.getElementById('exam-result-banner');
+    b.className = 'p-4 rounded-2xl border-2 text-center font-black bg-emerald-50 border-emerald-400 text-emerald-950';
+    b.textContent = `نتيجتك: ${score} من ${c.questions.length} (${pct}%)`;
+    db.results.unshift({ student: db.studentName || 'طالب', courseTitle: c.title, score: `${score}/${c.questions.length}`, pct: `${pct}%`, date: new Date().toLocaleDateString('ar-EG') });
     saveDB();
-    showPlatformToast(`تم تسجيل درجتك: ${score} من ${total}`);
 }
 
-function openTeacherLogin() {
-    document.getElementById('teacher-login-modal').classList.remove('hidden');
-    document.getElementById('teacher-pass-input').focus();
-}
-
+function openTeacherLogin() { document.getElementById('teacher-login-modal').classList.remove('hidden'); }
 function verifyTeacherPass() {
-    const pass = document.getElementById('teacher-pass-input').value.trim();
-    if (pass === '2026' || pass === '01018464688') {
+    const p = document.getElementById('teacher-pass-input').value.trim();
+    if (p === '2026' || p === '01018464688') {
         document.getElementById('teacher-login-modal').classList.add('hidden');
         document.getElementById('teacher-pass-input').value = '';
         switchView('admin');
-        showPlatformToast('أهلاً بك يا مستر ناصر في لوحة التحكم');
-    } else {
-        showPlatformToast('الرقم السري غير صحيح');
-    }
+    } else showToast('الرقم السري غير صحيح');
 }
 
-function switchAdminTab(tab) {
-    ['upload', 'exam-builder', 'codes', 'results'].forEach(t => {
-        document.getElementById('apanel-' + t).classList.toggle('hidden', t !== tab);
-        document.getElementById('atab-' + t).className = t === tab
-            ? 'py-3 rounded-xl text-sm font-extrabold bg-blue-700 text-white'
-            : 'py-3 rounded-xl text-sm font-extrabold text-slate-800 hover:bg-slate-100';
+function switchAdminTab(t) {
+    ['upload', 'exam-builder', 'codes', 'results'].forEach(k => {
+        document.getElementById('apanel-' + k).classList.toggle('hidden', k !== t);
+        document.getElementById('atab-' + k).className = k === t ? 'py-2.5 rounded-xl text-xs sm:text-sm font-extrabold bg-blue-700 text-white' : 'py-2.5 rounded-xl text-xs sm:text-sm font-extrabold text-slate-800 hover:bg-slate-100';
     });
     renderAdminDashboard();
 }
 
+function togglePriceInput() {
+    const free = document.getElementById('new-course-is-free').checked;
+    document.getElementById('price-input-wrap').classList.toggle('hidden', free);
+}
+
+function previewDraftVideo() {
+    const box = document.getElementById('draft-preview-box');
+    const url = document.getElementById('new-course-video-url').value.trim();
+    const file = document.getElementById('new-course-video-file').files?.[0];
+    box.classList.remove('hidden');
+    if (file) {
+        box.innerHTML = `<video src="${URL.createObjectURL(file)}" controls class="w-full h-full"></video>`;
+    } else if (url) {
+        const s = parseSmartVideoSource(url);
+        box.innerHTML = s.type === 'youtube' ? `<iframe src="${s.embed}" class="w-full h-full" allowfullscreen></iframe>` : `<video src="${s.embed}" controls class="w-full h-full"></video>`;
+    } else {
+        box.innerHTML = `<div class="p-6 text-center text-white font-bold">ضع رابط الفيديو أو اختر ملفاً للمعاينة</div>`;
+    }
+}
+
 function renderAdminDashboard() {
-    updateUndoButtonUI();
-    const courseOpts = db.courses.map(c => `<option value="${c.id}">${c.title} (${c.grade})</option>`).join('');
-    const prevExamCourse = document.getElementById('exam-builder-course').value;
-    const prevCodeCourse = document.getElementById('code-gen-course').value;
-    document.getElementById('exam-builder-course').innerHTML = courseOpts;
-    document.getElementById('code-gen-course').innerHTML = courseOpts;
-    if (prevExamCourse && db.courses.some(c => c.id === prevExamCourse)) document.getElementById('exam-builder-course').value = prevExamCourse;
-    if (prevCodeCourse && db.courses.some(c => c.id === prevCodeCourse)) document.getElementById('code-gen-course').value = prevCodeCourse;
+    const opts = db.courses.map(c => `<option value="${c.id}">${c.title}</option>`).join('');
+    document.getElementById('exam-builder-course').innerHTML = opts;
+    document.getElementById('code-gen-course').innerHTML = opts;
+    document.getElementById('admin-courses-list').innerHTML = db.courses.map(c => `
+        <div class="p-3 rounded-2xl bg-slate-50 border flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
+            <div><span class="font-black">${c.title}</span> <span class="text-slate-600 font-bold">(${c.isFree ? 'مجانية' : c.price + ' ج.م'})</span></div>
+            <div class="flex items-center gap-1.5">
+                <button onclick="openCourseLesson('${c.id}')" class="px-2.5 py-1 rounded-lg bg-blue-100 text-blue-900 font-extrabold">معاينة</button>
+                <button onclick="toggleCourseFree('${c.id}')" class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-900 font-extrabold">${c.isFree ? 'تحويل لمدفوعة' : 'تحويل لمجانية'}</button>
+                <button onclick="deleteCourse('${c.id}')" class="px-2.5 py-1 rounded-lg bg-red-100 text-red-800 font-extrabold">حذف</button>
+            </div>
+        </div>`).join('');
 
-    document.getElementById('admin-courses-list').innerHTML = db.courses.map(c => {
-        const isFree = c.isFree || Number(c.price) === 0;
-        return `
-        <div class="p-4 rounded-2xl bg-slate-50 border-2 border-slate-200 flex flex-wrap items-center justify-between gap-3 text-sm">
-            <div class="space-y-1">
-                <div class="font-black text-slate-950 text-base">${c.title}</div>
-                <div class="text-xs font-extrabold flex items-center gap-2 flex-wrap">
-                    <span class="text-slate-600">${c.grade}</span>
-                    <span>•</span>
-                    ${isFree
-                        ? '<span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900">مجانية بدون كود</span>'
-                        : `<span class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900">مدفوعة (${c.price} جنيه)</span>`
-                    }
-                    <span>•</span>
-                    <span class="text-blue-700">${c.questions?.length || 0} أسئلة</span>
-                </div>
-            </div>
-            <div class="flex items-center gap-2 flex-wrap">
-                <button onclick="previewExistingCourse('${c.id}')" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-blue-700 text-white font-extrabold text-xs flex items-center gap-1.5">
-                    <i class="fa-solid fa-eye text-amber-400"></i> معاينة الفيديو والملزمة
-                </button>
-                <button onclick="toggleCoursePricingStatus('${c.id}')" class="px-3.5 py-2 rounded-xl bg-emerald-100 hover:bg-emerald-200 text-emerald-950 font-extrabold text-xs">
-                    ${isFree ? 'تحويل لمدفوعة بكود' : 'تحويل لمجانية بدون كود'}
-                </button>
-                <button onclick="updateCoursePricePrompt('${c.id}')" class="px-3.5 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 font-extrabold text-xs">
-                    تعديل السعر
-                </button>
-                <button onclick="deleteCourse('${c.id}')" class="px-3.5 py-2 rounded-xl bg-red-100 text-red-800 hover:bg-red-200 font-extrabold text-xs">حذف</button>
-            </div>
-        </div>`;
+    document.getElementById('admin-codes-tbody').innerHTML = db.codes.map(cd => {
+        const crs = db.courses.find(x => x.id === cd.courseId);
+        return `<tr><td class="p-3 font-mono font-black text-blue-800" dir="ltr">${cd.code}</td><td class="p-3 font-bold">${crs ? crs.title : '-'}</td><td class="p-3">${cd.used ? 'مستخدم' : 'متاح'}</td><td class="p-3"><button onclick="copyText('${cd.code}')" class="px-2.5 py-1 rounded bg-slate-200 font-bold">نسخ</button></td></tr>`;
     }).join('');
 
-    renderAdminCourseQuestions();
-
-    document.getElementById('admin-codes-tbody').innerHTML = db.codes.map((cd, idx) => {
-        const crs = db.courses.find(c => c.id === cd.courseId);
-        return `<tr>
-            <td class="p-3.5 font-mono font-black text-lg text-blue-800 tracking-wider" dir="ltr">${cd.code}</td>
-            <td class="p-3.5 font-bold text-slate-800">${crs ? crs.title : 'محاضرة محذوفة'}</td>
-            <td class="p-3.5">${cd.used ? `<span class="px-2.5 py-1 rounded-full bg-red-100 text-red-900 font-extrabold text-xs">مستخدم (${cd.usedBy})</span>` : `<span class="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-900 font-extrabold text-xs">متاح للبيع</span>`}</td>
-            <td class="p-3.5 flex items-center gap-2">
-                <button onclick="copyCodeText('${cd.code}')" class="px-3 py-1 rounded-lg bg-slate-200 hover:bg-slate-300 font-extrabold text-xs text-slate-900">نسخ</button>
-                <button onclick="deleteSingleCode(${idx})" class="px-3 py-1 rounded-lg bg-red-100 hover:bg-red-200 font-extrabold text-xs text-red-800">حذف</button>
-            </td>
-        </tr>`;
-    }).join('');
-
-    document.getElementById('admin-results-tbody').innerHTML = db.results.length
-        ? db.results.map(r => `<tr><td class="p-3.5 font-black text-slate-950">${r.student}</td><td class="p-3.5 font-bold text-slate-800">${r.courseTitle}</td><td class="p-3.5 font-black text-blue-800">${r.score}</td><td class="p-3.5 font-black text-emerald-800">${r.pct}</td><td class="p-3.5 text-slate-600 font-bold">${r.date}</td></tr>`).join('')
-        : `<tr><td colspan="5" class="p-6 text-center text-slate-600 font-bold">لا توجد نتائج اختبارات مسجلة بعد.</td></tr>`;
-}
-
-function toggleCourseFreePricing(isFree) {
-    const box = document.getElementById('new-course-price-box');
-    const inp = document.getElementById('new-course-price');
-    if (isFree) {
-        box.classList.add('opacity-40', 'pointer-events-none');
-        inp.value = 0;
-    } else {
-        box.classList.remove('opacity-40', 'pointer-events-none');
-        if (Number(inp.value) === 0) inp.value = 80;
-    }
-}
-
-function toggleCoursePricingStatus(id) {
-    const c = db.courses.find(x => x.id === id);
-    if (!c) return;
-    pushUndoSnapshot(`تغيير حالة مجانية/مدفوعة للمحاضرة: ${c.title}`);
-    const currentlyFree = c.isFree || Number(c.price) === 0;
-    if (currentlyFree) {
-        c.isFree = false;
-        c.price = c.price > 0 ? c.price : 80;
-    } else {
-        c.isFree = true;
-        c.price = 0;
-    }
-    saveDB();
-    renderAdminDashboard();
-    showPlatformToast(c.isFree ? 'تم تحويل المحاضرة إلى مجانية بدون كود' : `تم تحويل المحاضرة إلى مدفوعة (${c.price} جنيه)`);
-}
-
-function updateCoursePricePrompt(id) {
-    const c = db.courses.find(x => x.id === id);
-    if (!c) return;
-    const inlineBoxId = 'price-editor-' + id;
-    if (document.getElementById(inlineBoxId)) return;
-    const btn = event.target;
-    const wrapper = document.createElement('div');
-    wrapper.id = inlineBoxId;
-    wrapper.className = 'flex items-center gap-1.5 bg-white p-1.5 rounded-xl border-2 border-amber-400';
-    wrapper.innerHTML = `
-        <input type="number" min="0" value="${c.price}" class="w-20 px-2 py-1 rounded-lg border text-xs font-black text-slate-950">
-        <button type="button" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-xs font-black">حفظ</button>
-    `;
-    btn.replaceWith(wrapper);
-    const numInp = wrapper.querySelector('input');
-    numInp.focus();
-    wrapper.querySelector('button').onclick = () => {
-        const val = Math.max(0, parseInt(numInp.value || '0', 10));
-        pushUndoSnapshot(`تعديل سعر المحاضرة: ${c.title}`);
-        c.price = val;
-        c.isFree = val === 0;
-        saveDB();
-        renderAdminDashboard();
-        showPlatformToast(val === 0 ? 'تم جعل المحاضرة مجانية (0 جنيه)' : `تم تحديث السعر إلى ${val} جنيه`);
-    };
-}
-
-function previewDraftMedia() {
-    const title = document.getElementById('new-course-title').value.trim() || 'معاينة مسودة المحاضرة';
-    let videoUrl = document.getElementById('new-course-video-url').value.trim();
-    const videoFile = document.getElementById('new-course-video-file').files?.[0];
-    const pdfFile = document.getElementById('new-course-pdf-file').files?.[0];
-
-    let isLocal = false;
-    if (videoFile) {
-        videoUrl = URL.createObjectURL(videoFile);
-        isLocal = true;
-    }
-    const pdfUrl = pdfFile ? URL.createObjectURL(pdfFile) : '';
-    const pdfName = pdfFile ? pdfFile.name : 'لم يتم اختيار ملف ملزمة بعد';
-    openTeacherPreviewModal(title, videoUrl, isLocal, pdfUrl, pdfName);
-}
-
-function previewExistingCourse(courseId) {
-    const c = db.courses.find(x => x.id === courseId);
-    if (!c) return;
-    openTeacherPreviewModal(c.title, c.videoUrl, c.isLocalVideo, c.pdfUrl, c.pdfName);
-}
-
-function openTeacherPreviewModal(title, videoUrl, isLocalVideo, pdfUrl, pdfName) {
-    document.getElementById('preview-modal-title').textContent = title;
-    const vBox = document.getElementById('preview-video-box');
-    const pBox = document.getElementById('preview-pdf-box');
-    renderVideoIntoElement(vBox, videoUrl, isLocalVideo);
-    if (pdfUrl) {
-        pBox.innerHTML = `<iframe src="${pdfUrl}" class="w-full h-full"></iframe>`;
-    } else {
-        pBox.innerHTML = `<div class="text-center p-5 space-y-2"><i class="fa-solid fa-file-pdf text-5xl text-rose-600"></i><div class="font-black text-sm text-slate-900">${pdfName || 'ملزمة المحاضرة'}</div><p class="text-xs text-slate-600 font-bold">اختر ملف PDF من جهازك لمعاينته هنا مباشرة.</p></div>`;
-    }
-    document.getElementById('teacher-preview-modal').classList.remove('hidden');
-}
-
-function closeTeacherPreviewModal() {
-    document.getElementById('teacher-preview-modal').classList.add('hidden');
-    document.getElementById('preview-video-box').innerHTML = '';
-    document.getElementById('preview-pdf-box').innerHTML = '';
+    document.getElementById('admin-results-tbody').innerHTML = db.results.map(r =>
+        `<tr><td class="p-3 font-black">${r.student}</td><td class="p-3">${r.courseTitle}</td><td class="p-3 font-black text-blue-700">${r.score}</td><td class="p-3 font-black text-emerald-700">${r.pct}</td><td class="p-3">${r.date}</td></tr>`
+    ).join('') || '<tr><td colspan="5" class="p-4 text-center text-slate-500">لا توجد نتائج</td></tr>';
 }
 
 function publishNewCourse() {
     const title = document.getElementById('new-course-title').value.trim();
-    if (!title) return showPlatformToast('يرجى كتابة عنوان المحاضرة أولاً');
-    const grade = document.getElementById('new-course-grade').value;
-    const desc = document.getElementById('new-course-desc').value.trim() || 'محاضرة شرح وتمارين شاملة مع مستر ناصر محمد إبراهيم.';
-    const isFreeChecked = document.getElementById('new-course-is-free').checked;
-    const price = isFreeChecked ? 0 : Math.max(0, parseInt(document.getElementById('new-course-price').value || '0', 10));
-    let videoUrl = document.getElementById('new-course-video-url').value.trim();
-    const videoFile = document.getElementById('new-course-video-file').files?.[0];
-    const pdfFile = document.getElementById('new-course-pdf-file').files?.[0];
-
-    let isLocalVideo = false;
-    if (videoFile) { videoUrl = URL.createObjectURL(videoFile); isLocalVideo = true; }
-    else if (!videoUrl) { videoUrl = 'https://www.youtube.com/embed/WUvTyaaNkzM'; }
-
-    pushUndoSnapshot(`نشر محاضرة: ${title}`);
+    if (!title) { showToast('اكتب عنوان المحاضرة'); return; }
+    pushUndoSnapshot();
+    const isFree = document.getElementById('new-course-is-free').checked;
+    const price = isFree ? 0 : parseInt(document.getElementById('new-course-price').value || '80', 10);
+    const vFile = document.getElementById('new-course-video-file').files?.[0];
+    const pFile = document.getElementById('new-course-pdf-file').files?.[0];
     db.courses.unshift({
-        id: 'course-' + Date.now(), title, grade, price, isFree: price === 0, desc, videoUrl, isLocalVideo,
-        pdfName: pdfFile ? pdfFile.name : `ملزمة-${title}.pdf`,
-        pdfUrl: pdfFile ? URL.createObjectURL(pdfFile) : '',
+        id: 'course-' + Date.now(),
+        title,
+        grade: document.getElementById('new-course-grade').value,
+        price,
+        isFree,
+        desc: document.getElementById('new-course-desc').value.trim() || 'شرح وتمارين شاملة.',
+        videoUrl: vFile ? URL.createObjectURL(vFile) : (document.getElementById('new-course-video-url').value.trim() || 'https://www.youtube.com/watch?v=WUvTyaaNkzM'),
+        isLocalVideo: !!vFile,
+        pdfName: pFile ? pFile.name : `ملزمة-${title}.pdf`,
+        pdfUrl: pFile ? URL.createObjectURL(pFile) : '',
         questions: []
     });
     saveDB();
-    document.getElementById('new-course-title').value = '';
-    document.getElementById('new-course-desc').value = '';
-    document.getElementById('new-course-is-free').checked = false;
-    toggleCourseFreePricing(false);
     renderAdminDashboard();
-    showPlatformToast('تم نشر المحاضرة بنجاح!');
+    showToast('تم نشر المحاضرة بنجاح');
+}
+
+function toggleCourseFree(id) {
+    pushUndoSnapshot();
+    const c = db.courses.find(x => x.id === id);
+    if (!c) return;
+    c.isFree = !c.isFree;
+    if (!c.isFree && c.price === 0) c.price = 80;
+    saveDB();
+    renderAdminDashboard();
+    showToast('تم تحديث حالة المحاضرة');
 }
 
 function deleteCourse(id) {
-    const target = db.courses.find(c => c.id === id);
-    pushUndoSnapshot(`حذف محاضرة: ${target ? target.title : ''}`);
+    pushUndoSnapshot();
     db.courses = db.courses.filter(c => c.id !== id);
     saveDB();
     renderAdminDashboard();
-    showPlatformToast('تم حذف المحاضرة (يمكنك الضغط على «تراجع» لاستعادتها)');
-}
-
-function renderAdminCourseQuestions() {
-    const listEl = document.getElementById('admin-course-questions-list');
-    if (!listEl) return;
-    const courseId = document.getElementById('exam-builder-course')?.value;
-    const course = db.courses.find(c => c.id === courseId);
-    const qs = course?.questions || [];
-    if (qs.length === 0) {
-        listEl.innerHTML = `<div class="p-4 rounded-xl bg-slate-50 border text-sm font-bold text-slate-600">لا توجد أسئلة مضافة لهذه المحاضرة بعد.</div>`;
-        return;
-    }
-    listEl.innerHTML = qs.map((item, idx) => `
-        <div class="p-3.5 rounded-2xl bg-slate-50 border-2 border-slate-200 flex items-center justify-between gap-3">
-            <div class="space-y-1">
-                <div class="font-black text-base text-slate-950 math-font">${idx + 1}. ${item.q}</div>
-                <div class="text-xs font-extrabold text-emerald-800">الإجابة الصحيحة: ${item.options[item.correct]}</div>
-            </div>
-            <button onclick="deleteExamQuestion('${courseId}', ${idx})" class="px-3 py-1.5 rounded-xl bg-red-100 hover:bg-red-200 text-red-800 text-xs font-extrabold shrink-0">حذف السؤال</button>
-        </div>
-    `).join('');
-}
-
-function deleteExamQuestion(courseId, qIdx) {
-    const course = db.courses.find(c => c.id === courseId);
-    if (!course || !course.questions) return;
-    pushUndoSnapshot('حذف سؤال من الاختبار');
-    course.questions.splice(qIdx, 1);
-    saveDB();
-    renderAdminCourseQuestions();
-    showPlatformToast('تم حذف السؤال (يمكنك التراجع لاستعادته)');
-}
-
-async function generateExamWithGemini() {
-    const courseId = document.getElementById('exam-builder-course').value;
-    const course = db.courses.find(c => c.id === courseId);
-    if (!course) return;
-
-    const topicInput = document.getElementById('gemini-exam-topic').value.trim();
-    const count = parseInt(document.getElementById('gemini-exam-count').value || '5', 10);
-    const promptSubject = topicInput || `${course.title} - ${course.grade}`;
-
-    const btn = document.getElementById('gemini-gen-btn');
-    const origHtml = btn.innerHTML;
-    btn.disabled = true;
-    btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> جاري توليد ${count} أسئلة رياضيات بواسطة Gemini...`;
-
-    try {
-        const apiKey = "";
-        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
-        const payload = {
-            contents: [{
-                parts: [{
-                    text: `أنت معلم خبير في الرياضيات للمرحلة الثانوية المصرية. أنشئ ${count} أسئلة اختيار من متعدد باللغة العربية في موضوع: "${promptSubject}". استخدم الرموز الرياضية العربية الواضحة مثل (س ، ص ، د(س) ، نها ، ∫ ، π ، √). لكل سؤال 4 اختيارات ورقم الاختيار الصحيح (0 أو 1 أو 2 أو 3).`
-                }]
-            }],
-            generationConfig: {
-                responseMimeType: "application/json",
-                responseSchema: {
-                    type: "ARRAY",
-                    items: {
-                        type: "OBJECT",
-                        properties: {
-                            "q": { "type": "STRING" },
-                            "options": {
-                                "type": "ARRAY",
-                                "items": { "type": "STRING" }
-                            },
-                            "correct": { "type": "INTEGER" }
-                        },
-                        "required": ["q", "options", "correct"]
-                    }
-                }
-            }
-        };
-
-        let result = null;
-        for (let attempt = 0; attempt < 3; attempt++) {
-            const resp = await fetch(apiUrl, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
-            });
-            if (resp.ok) {
-                result = await resp.json();
-                break;
-            }
-            await new Promise(r => setTimeout(r, 1000 * Math.pow(2, attempt)));
-        }
-
-        const rawJson = result?.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (!rawJson) throw new Error('empty');
-        const generated = JSON.parse(rawJson);
-
-        const validQs = generated.filter(item => item && item.q && Array.isArray(item.options) && item.options.length >= 4).map(item => ({
-            q: item.q,
-            options: item.options.slice(0, 4),
-            correct: Math.min(3, Math.max(0, parseInt(item.correct, 10) || 0))
-        }));
-
-        if (validQs.length === 0) throw new Error('invalid');
-
-        pushUndoSnapshot(`توليد ${validQs.length} أسئلة بـ Gemini`);
-        course.questions = course.questions || [];
-        course.questions.push(...validQs);
-        saveDB();
-        renderAdminCourseQuestions();
-        document.getElementById('gemini-exam-topic').value = '';
-        showPlatformToast(`تم توليد وإضافة ${validQs.length} أسئلة رياضيات بنجاح بواسطة Gemini!`);
-    } catch (err) {
-        showPlatformToast('تعذر الاتصال بـ Gemini حالياً — تأكد من الإنترنت أو أضف السؤال يدوياً');
-    } finally {
-        btn.disabled = false;
-        btn.innerHTML = origHtml;
-    }
+    showToast('تم الحذف (يمكنك الضغط على تراجع)');
 }
 
 function addQuestionToCourseExam() {
-    const courseId = document.getElementById('exam-builder-course').value;
-    const qText = document.getElementById('exam-q-text').value.trim();
+    const c = db.courses.find(x => x.id === document.getElementById('exam-builder-course').value);
+    const q = document.getElementById('exam-q-text').value.trim();
     const opts = [0, 1, 2, 3].map(i => document.getElementById('exam-opt-' + i).value.trim());
-    const correct = parseInt(document.getElementById('exam-correct-idx').value, 10);
-    if (!qText || opts.some(o => !o)) return showPlatformToast('يرجى كتابة السؤال وجميع الاختيارات');
-
-    const course = db.courses.find(c => c.id === courseId);
-    if (!course) return;
-    pushUndoSnapshot('إضافة سؤال يدوي للاختبار');
-    course.questions = course.questions || [];
-    course.questions.push({ q: qText, options: opts, correct });
+    if (!c || !q || opts.some(o => !o)) { showToast('أكمل السؤال والاختيارات'); return; }
+    pushUndoSnapshot();
+    c.questions = c.questions || [];
+    c.questions.push({ q, options: opts, correct: parseInt(document.getElementById('exam-correct-idx').value, 10) });
     saveDB();
     document.getElementById('exam-q-text').value = '';
     [0, 1, 2, 3].forEach(i => document.getElementById('exam-opt-' + i).value = '');
-    renderAdminCourseQuestions();
-    showPlatformToast('تمت إضافة السؤال بنجاح!');
+    showToast('تمت إضافة السؤال');
 }
 
-function generatePaidCodesBatch() {
+function generateNumericCodes() {
+    pushUndoSnapshot();
     const courseId = document.getElementById('code-gen-course').value;
-    const count = Math.min(200, Math.max(1, parseInt(document.getElementById('code-gen-count').value || '10', 10)));
-    pushUndoSnapshot(`توليد ${count} كود رقمي`);
-    const existingSet = new Set(db.codes.map(c => String(c.code)));
+    const count = Math.min(100, Math.max(1, parseInt(document.getElementById('code-gen-count').value || '10', 10)));
     for (let i = 0; i < count; i++) {
-        let numericCode = '';
-        do {
-            numericCode = String(Math.floor(10000000 + Math.random() * 90000000));
-        } while (existingSet.has(numericCode));
-        existingSet.add(numericCode);
-        db.codes.unshift({ code: numericCode, courseId, used: false, usedBy: '' });
+        const num = String(Math.floor(10000000 + Math.random() * 90000000));
+        db.codes.unshift({ code: num, courseId, used: false, usedBy: '' });
     }
     saveDB();
     renderAdminDashboard();
-    showPlatformToast(`تم توليد ${count} كود رقمي (8 أرقام) بنجاح!`);
-}
-
-function deleteSingleCode(idx) {
-    pushUndoSnapshot('حذف كود رقمي');
-    db.codes.splice(idx, 1);
-    saveDB();
-    renderAdminDashboard();
-    showPlatformToast('تم حذف الكود (يمكنك الضغط على تراجع لاستعادته)');
-}
-
-function copyCodeText(txt) {
-    const temp = document.createElement('textarea');
-    temp.value = txt;
-    document.body.appendChild(temp);
-    temp.select();
-    document.execCommand('copy');
-    temp.remove();
-    showPlatformToast(`تم نسخ: ${txt}`);
-}
-
-function exportCodesCSV() {
-    const rows = [['Code', 'Course', 'Status', 'UsedBy']];
-    db.codes.forEach(cd => {
-        const crs = db.courses.find(c => c.id === cd.courseId);
-        rows.push([cd.code, crs ? crs.title : '', cd.used ? 'Used' : 'Available', cd.usedBy || '']);
-    });
-    const csv = '\uFEFF' + rows.map(r => r.map(v => `"${v}"`).join(',')).join('\n');
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
-    a.download = `أكواد-منصة-مستر-ناصر-${Date.now()}.csv`;
-    a.click();
-}
-
-function updatePlatformCoverImage(e) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-        db.coverImage = reader.result;
-        document.getElementById('hero-teacher-cover').src = reader.result;
-        saveDB();
-        showPlatformToast('تم تحديث صورة واجهة المنصة بنجاح!');
-    };
-    reader.readAsDataURL(file);
+    showToast(`تم توليد ${count} كود رقمي`);
 }
 
 window.onload = function () {
-    if (db.coverImage) document.getElementById('hero-teacher-cover').src = db.coverImage;
     updateStats();
     renderCoursesGrid();
 };
 </script>
-</body>
-</html>
+
+</body></html>
